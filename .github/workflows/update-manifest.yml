@@ -1,0 +1,41 @@
+name: Build Image Manifest
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'image/**' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate images.json
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const result = [];
+            function walk(dir) {
+              if (!fs.existsSync(dir)) return;
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) walk(full);
+                else if (/\.(jpg|jpeg|png|webp|gif|avif)$/i.test(entry.name)) {
+                  result.push(full.replace(/\\/g, "/"));
+                }
+              }
+            }
+            walk("image");
+            fs.writeFileSync("images.json", JSON.stringify(result));
+          '
+      - name: Commit images.json
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add images.json
+          git diff --staged --quiet || git commit -m "Update images.json"
+          git push
