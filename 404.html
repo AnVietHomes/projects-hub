@@ -1117,20 +1117,58 @@
       });
     }
 
-    async function fetchFromGitHubApi(cleanPath) {
-      const apiUrl = `https://api.github.com/repos/${CONFIG.GITHUB_OWNER}/${CONFIG.GITHUB_REPO}/contents/${CONFIG.IMAGE_ROOT}/${cleanPath}?ref=${CONFIG.GITHUB_BRANCH}`;
-      try {
-        const res = await fetch(apiUrl);
-        if (!res.ok) return [];
-        const files = await res.json();
-        if (!Array.isArray(files)) return [];
-        return files
-          .filter(f => f.type === 'file' && /\.(jpg|jpeg|png|webp|gif|avif)$/i.test(f.name))
-          .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
-          .map(f => `/${CONFIG.IMAGE_ROOT}/${cleanPath}/${f.name}`);
-      } catch {
-        return [];
+    let repoTreeCache = null;
+    let repoTreePromise = null;
+
+    async function getGitHubRepoTree() {
+      if (repoTreeCache) return repoTreeCache;
+      if (repoTreePromise) return repoTreePromise;
+
+      const treeUrl = `https://api.github.com/repos/${CONFIG.GITHUB_OWNER}/${CONFIG.GITHUB_REPO}/git/trees/${CONFIG.GITHUB_BRANCH}?recursive=1`;
+      repoTreePromise = fetch(treeUrl)
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => {
+          if (data && Array.isArray(data.tree)) {
+            repoTreeCache = data.tree
+              .filter(item => item.type === 'blob' && /\.(jpg|jpeg|png|webp|gif|avif)$/i.test(item.path))
+              .map(item => item.path);
+          }
+          return repoTreeCache;
+        })
+        .catch(() => null);
+
+      return repoTreePromise;
+    }
+
+    async function probeSequentialImages(cleanPath) {
+      const found = [];
+      const exts = ['jpg', 'webp', 'png', 'jpeg', 'JPG', 'PNG', 'WEBP'];
+      let missStreak = 0;
+
+      for (let i = 1; i <= 40; i++) {
+        const padded = String(i).padStart(2, '0');
+        const unpadded = String(i);
+        const names = padded === unpadded ? [padded] : [padded, unpadded];
+        let matchedUrl = null;
+
+        for (const name of names) {
+          for (const ext of exts) {
+            const ok = await probeImageExists(`/${CONFIG.IMAGE_ROOT}/${cleanPath}/${name}.${ext}`);
+            if (ok) { matchedUrl = ok; break; }
+          }
+          if (matchedUrl) break;
+        }
+
+        if (matchedUrl) {
+          found.push(matchedUrl);
+          missStreak = 0;
+        } else {
+          missStreak++;
+          if (found.length > 0 && missStreak >= 2) break;
+          if (found.length === 0 && i >= 3) break;
+        }
       }
+      return found;
     }
 
     async function fetchFolderImages(folderPath) {
@@ -1157,34 +1195,30 @@
           }
         } catch {}
 
-        const found = [];
-        const exts = ['jpg', 'webp', 'png', 'jpeg', 'JPG', 'PNG', 'WEBP'];
-        let missStreak = 0;
-        for (let i = 1; i <= 40; i++) {
-          const padded = String(i).padStart(2, '0');
-          const unpadded = String(i);
-          const names = padded === unpadded ? [padded] : [padded, unpadded];
-          let matchedUrl = null;
-          for (const name of names) {
-            for (const ext of exts) {
-              const ok = await probeImageExists(`/${CONFIG.IMAGE_ROOT}/${cleanPath}/${name}.${ext}`);
-              if (ok) { matchedUrl = ok; break; }
-            }
-            if (matchedUrl) break;
-          }
-          if (matchedUrl) { found.push(matchedUrl); missStreak = 0; }
-          else {
-            missStreak++;
-            if (found.length > 0 && missStreak >= 2) break;
-            if (found.length === 0 && i >= 3) break;
-          }
+        const localSeq = await probeSequentialImages(cleanPath);
+        if (localSeq.length > 0) {
+          projectImagesCache[cleanPath] = localSeq;
+          return localSeq;
         }
-        if (found.length > 0) { projectImagesCache[cleanPath] = found; return found; }
       }
 
-      const ghImages = await fetchFromGitHubApi(cleanPath);
-      projectImagesCache[cleanPath] = ghImages;
-      return ghImages;
+      // 1. Lấy toàn bộ cây thư mục từ GitHub chỉ bằng 1 API call duy nhất
+      const allPaths = await getGitHubRepoTree();
+      if (Array.isArray(allPaths)) {
+        const prefix = `${CONFIG.IMAGE_ROOT}/${cleanPath}/`.toLowerCase();
+        const matched = allPaths
+          .filter(p => p.toLowerCase().startsWith(prefix) && !p.slice(prefix.length).includes('/'))
+          .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+          .map(p => `/${p}`);
+
+        projectImagesCache[cleanPath] = matched;
+        return matched;
+      }
+
+      // 2. Dự phòng dò file trực tiếp trên host nếu GitHub API bị giới hạn lượt gọi
+      const fallbackSeq = await probeSequentialImages(cleanPath);
+      projectImagesCache[cleanPath] = fallbackSeq;
+      return fallbackSeq;
     }
 
     function getCurrentSlugFromPath() {
