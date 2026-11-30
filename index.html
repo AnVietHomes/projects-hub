@@ -973,7 +973,7 @@
       IMAGE_ROOT: 'image'
     };
 
-    const IMG_CACHE_KEY = 'avh_hub_repo_tree_v1';
+    const IMG_CACHE_KEY = 'avh_hub_manifest_v2';
     let allProjects = [];
     let projectImagesCache = {};
     let projectInventoryCache = {};
@@ -1118,30 +1118,23 @@
     themeToggleBtn.addEventListener('click', () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'));
 
     // =========================================================================
-    // HỆ THỐNG TẢI ẢNH SIÊU TỐC (INSTANT CACHE + PRELOAD)
+    // HỆ THỐNG TẢI ẢNH TĨNH SIÊU TỐC (ZERO 404 / ZERO RATE-LIMIT)
     // =========================================================================
-    function preloadImageUrls(urls, limit = 10) {
-      urls.slice(0, limit).forEach((url) => {
-        if (!url || document.querySelector(`link[rel="preload"][href="${url}"]`)) return;
-        const link = document.createElement('link');
-        link.rel = 'preload';
-        link.as = 'image';
-        link.href = url;
-        link.fetchPriority = 'high';
-        document.head.appendChild(link);
-      });
-    }
+    async function fetchFreshManifest() {
+      // 1. Ưu tiên đọc file tĩnh /images.json ngay trên cùng tên miền (tốc độ ~5ms, không giới hạn)
+      try {
+        const res = await fetch(`/images.json?v=${Math.floor(Date.now() / 60000)}`);
+        if (res.ok) {
+          const list = await res.json();
+          if (Array.isArray(list) && list.length > 0) {
+            repoTreeCache = list;
+            try { localStorage.setItem(IMG_CACHE_KEY, JSON.stringify(list)); } catch {}
+            return list;
+          }
+        }
+      } catch {}
 
-    function probeImageExists(url) {
-      return new Promise((resolve) => {
-        const img = new Image();
-        img.onload = () => resolve(url);
-        img.onerror = () => resolve(null);
-        img.src = url;
-      });
-    }
-
-    async function fetchFreshGitHubTree() {
+      // 2. Dự phòng gọi GitHub Tree API 1 lần duy nhất nếu chưa tạo /images.json
       const treeUrl = `https://api.github.com/repos/${CONFIG.GITHUB_OWNER}/${CONFIG.GITHUB_REPO}/git/trees/${CONFIG.GITHUB_BRANCH}?recursive=1`;
       try {
         const res = await fetch(treeUrl);
@@ -1159,52 +1152,20 @@
       return null;
     }
 
-    async function getGitHubRepoTree(forceRefresh = false) {
+    async function getImageManifest(forceRefresh = false) {
       if (repoTreeCache && !forceRefresh) {
         if (!repoTreePromise) {
-          repoTreePromise = fetchFreshGitHubTree().finally(() => { repoTreePromise = null; });
+          repoTreePromise = fetchFreshManifest().finally(() => { repoTreePromise = null; });
         }
         return repoTreeCache;
       }
 
       if (repoTreePromise) return repoTreePromise;
-      repoTreePromise = fetchFreshGitHubTree().finally(() => { repoTreePromise = null; });
+      repoTreePromise = fetchFreshManifest().finally(() => { repoTreePromise = null; });
       return repoTreePromise;
     }
 
-    // Kích hoạt lấy cây thư mục ảnh ngay lập tức lúc mở trang
-    getGitHubRepoTree();
-
-    async function probeSequentialImages(cleanPath) {
-      const found = [];
-      const exts = ['jpg', 'webp', 'png', 'jpeg', 'JPG', 'PNG', 'WEBP'];
-      let missStreak = 0;
-
-      for (let i = 1; i <= 40; i++) {
-        const padded = String(i).padStart(2, '0');
-        const unpadded = String(i);
-        const names = padded === unpadded ? [padded] : [padded, unpadded];
-        let matchedUrl = null;
-
-        for (const name of names) {
-          for (const ext of exts) {
-            const ok = await probeImageExists(`/${CONFIG.IMAGE_ROOT}/${cleanPath}/${name}.${ext}`);
-            if (ok) { matchedUrl = ok; break; }
-          }
-          if (matchedUrl) break;
-        }
-
-        if (matchedUrl) {
-          found.push(matchedUrl);
-          missStreak = 0;
-        } else {
-          missStreak++;
-          if (found.length > 0 && missStreak >= 2) break;
-          if (found.length === 0 && i >= 3) break;
-        }
-      }
-      return found;
-    }
+    getImageManifest();
 
     async function fetchFolderImages(folderPath) {
       const cleanPath = String(folderPath || '').trim().replace(/^\/+|\/+$/g, '');
@@ -1229,15 +1190,9 @@
             }
           }
         } catch {}
-
-        const localSeq = await probeSequentialImages(cleanPath);
-        if (localSeq.length > 0) {
-          projectImagesCache[cleanPath] = localSeq;
-          return localSeq;
-        }
       }
 
-      const allPaths = await getGitHubRepoTree();
+      const allPaths = await getImageManifest();
       if (Array.isArray(allPaths)) {
         const prefix = `${CONFIG.IMAGE_ROOT}/${cleanPath}/`.toLowerCase();
         const matched = allPaths
@@ -1249,9 +1204,7 @@
         return matched;
       }
 
-      const fallbackSeq = await probeSequentialImages(cleanPath);
-      projectImagesCache[cleanPath] = fallbackSeq;
-      return fallbackSeq;
+      return [];
     }
 
     function getCurrentSlugFromPath() {
@@ -1288,7 +1241,7 @@
         projectInventoryCache = {};
         repoTreeCache = null;
         try { localStorage.removeItem(IMG_CACHE_KEY); } catch {}
-        getGitHubRepoTree(true);
+        getImageManifest(true);
       }
       appRoot.innerHTML = `<div class="state-box"><div class="spinner"></div><p>Đang đồng bộ dữ liệu từ hệ thống...</p></div>`;
       const controller = new AbortController();
@@ -1345,21 +1298,6 @@
       const hotProjects = allProjects.filter(p => p.isHot);
       const exclusiveProjects = allProjects.filter(p => p.isExclusive);
 
-      // Tải trước ảnh bìa các dự án ưu tiên ngay lập tức
-      getGitHubRepoTree().then((paths) => {
-        if (!Array.isArray(paths)) return;
-        const prioritySlugs = [...hotProjects, ...exclusiveProjects, ...allProjects].map(p => p.slug);
-        const firstCovers = [];
-        prioritySlugs.forEach((slug) => {
-          const prefix = `${CONFIG.IMAGE_ROOT}/${slug}/`.toLowerCase();
-          const firstMatch = paths
-            .filter(p => p.toLowerCase().startsWith(prefix) && !p.slice(prefix.length).includes('/'))
-            .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))[0];
-          if (firstMatch) firstCovers.push('/' + firstMatch.split('/').map(encodeURIComponent).join('/'));
-        });
-        preloadImageUrls(Array.from(new Set(firstCovers)), 10);
-      });
-
       const filtered = allProjects.filter(p => {
         if (!p.name.toLowerCase().includes(currentSearch.toLowerCase())) return false;
         if (activeCategoryFilter !== 'all' && String(p.category || '').trim().toLowerCase() !== activeCategoryFilter) return false;
@@ -1377,7 +1315,7 @@
       const heroSectionHtml = `
         <section class="hero-showcase-wrap">
           <div class="hero-banner-box" id="heroBannerBox">
-            <img src="/image/main.jpg" alt="An Việt Homes Project Hub" onerror="document.getElementById('heroBannerBox').style.display='none'" />
+            <img src="/image/main.jpg" alt="An Việt Homes Project Hub" decoding="async" onerror="document.getElementById('heroBannerBox').style.display='none'" />
           </div>
           ${marqueeLoopHtml ? `
             <div class="marquee-ticker-bar">
@@ -1526,7 +1464,7 @@
         const coverEl = document.getElementById(`cover-${proj.slug}`);
         if (coverEl && images.length > 0) {
           coverEl.innerHTML = `
-            <img class="cover-photo" src="${images[0]}" alt="${proj.name}" />
+            <img class="cover-photo" src="${images[0]}" alt="${proj.name}" loading="lazy" decoding="async" />
             <div class="badge-stack-top"><span class="badge-status">${proj.status}</span>${rightBadges}</div>
             ${images.length > 1 ? `<span class="badge-photo-count"><i data-lucide="images" style="width:11px;height:11px;"></i>${images.length}</span>` : ''}
           `;
@@ -1587,7 +1525,7 @@
           const fallback = cardEl.querySelector('.cover-fallback');
           if (fallback) {
             const imgTag = document.createElement('img');
-            imgTag.className = 'feat-bg'; imgTag.src = imgs[0]; imgTag.alt = proj.name;
+            imgTag.className = 'feat-bg'; imgTag.src = imgs[0]; imgTag.alt = proj.name; imgTag.decoding = 'async';
             fallback.replaceWith(imgTag);
           }
         }
@@ -1944,8 +1882,6 @@
       }
       if (images.length === 0) images = await fetchFolderImages(proj.slug);
 
-      if (images.length > 0) preloadImageUrls(images, 6);
-
       const countEl = document.getElementById('galleryCount');
       const containerEl = document.getElementById('detailGalleryContainer');
       if (!containerEl) return;
@@ -2190,7 +2126,7 @@
       if (physicsRAF) { cancelAnimationFrame(physicsRAF); physicsRAF = null; }
 
       if (galleryViewMode === 'grid') {
-        containerEl.innerHTML = `<div class="gallery-grid">${currentGallery.map((src, idx) => `<div class="gallery-item" onclick="openLightbox(${idx})"><img src="${src}" alt="Ảnh ${idx + 1}" loading="lazy" />${idx === 0 ? '<span class="gallery-badge">Ảnh đại diện</span>' : ''}</div>`).join('')}</div>`;
+        containerEl.innerHTML = `<div class="gallery-grid">${currentGallery.map((src, idx) => `<div class="gallery-item" onclick="openLightbox(${idx})"><img src="${src}" alt="Ảnh ${idx + 1}" loading="lazy" decoding="async" />${idx === 0 ? '<span class="gallery-badge">Ảnh đại diện</span>' : ''}</div>`).join('')}</div>`;
         return;
       }
 
@@ -2201,7 +2137,7 @@
             ${currentGallery.map((src, idx) => `
               <div class="card-3d-slide" data-slide-idx="${idx}">
                 <div class="tilt-card-shell">
-                  <img src="${src}" alt="Ảnh ${idx + 1}" loading="lazy" />
+                  <img src="${src}" alt="Ảnh ${idx + 1}" loading="lazy" decoding="async" />
                   <div class="card-3d-dimmer"></div>
                   <div class="card-3d-caption">
                     <span class="slide-pill-tag">${idx === 0 ? '★ Ảnh đại diện' : `Ảnh ${idx + 1} / ${currentGallery.length}`}</span>
@@ -2222,7 +2158,7 @@
         </div>
 
         <div class="filmstrip-wrap" id="filmstripWrap">
-          ${currentGallery.map((src, idx) => `<div class="filmstrip-item ${idx === 0 ? 'active' : ''}" data-thumb-idx="${idx}" onclick="jumpTo3DSlide(${idx})"><img src="${src}" alt="Thumb ${idx + 1}" loading="lazy" /><span class="filmstrip-num">${String(idx + 1).padStart(2, '0')}</span></div>`).join('')}
+          ${currentGallery.map((src, idx) => `<div class="filmstrip-item ${idx === 0 ? 'active' : ''}" data-thumb-idx="${idx}" onclick="jumpTo3DSlide(${idx})"><img src="${src}" alt="Thumb ${idx + 1}" loading="lazy" decoding="async" /><span class="filmstrip-num">${String(idx + 1).padStart(2, '0')}</span></div>`).join('')}
         </div>
       `;
 
