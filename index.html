@@ -12,7 +12,7 @@
   <style>
     :root {
       --layout-max: 1360px;
-      --layout-gutter: clamp(14px, 3vw, 48px);
+      --layout-gutter: clamp(12px, 3vw, 48px);
 
       --bg-base: #EAF0F6;
       --mesh-1: rgba(56, 189, 248, 0.36);
@@ -35,7 +35,7 @@
       --spotlight-color: rgba(255, 255, 255, 0.82);
 
       --dimmer-color: #F8FAFC;
-      --dimmer-max: 0.64;
+      --dimmer-max: 0.62;
 
       --text-primary: #0F172A;
       --text-secondary: #475569;
@@ -79,7 +79,7 @@
       --spotlight-color: rgba(255, 255, 255, 0.16);
 
       --dimmer-color: #05080F;
-      --dimmer-max: 0.68;
+      --dimmer-max: 0.66;
 
       --text-primary: #F8FAFC;
       --text-secondary: #94A3B8;
@@ -99,13 +99,14 @@
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
-    html, body {
+    html {
       width: 100%;
-      max-width: 100%;
       overflow-x: clip;
     }
 
     body {
+      width: 100%;
+      overflow-x: clip;
       font-family: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
       background-color: var(--bg-base);
       color: var(--text-primary);
@@ -248,13 +249,12 @@
     }
     .spotlight-surface:hover::after { opacity: 1; }
 
-    /* HEADER */
+    /* HEADER — ĐỒNG NHẤT 1 HÀNG GỌN NHƯ SAMSUNG BROWSER TRÊN MỌI MOBILE */
     .header {
       position: sticky;
       top: 0;
       z-index: 50;
       width: 100%;
-      max-width: 100%;
       margin: 0 auto;
       border-radius: 0;
       background: transparent;
@@ -263,7 +263,7 @@
     }
 
     .header.is-scrolled {
-      top: 12px;
+      top: 10px;
       width: calc(100% - (var(--layout-gutter) * 2));
       max-width: 1120px;
       border-radius: 999px;
@@ -277,32 +277,33 @@
     .header-inner {
       max-width: var(--layout-max);
       margin: 0 auto;
-      padding: 16px var(--layout-gutter);
+      padding: 14px var(--layout-gutter);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
+      gap: 10px;
       position: relative;
       z-index: 3;
       transition: padding 0.42s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .header.is-scrolled .header-inner { padding: 9px 20px; }
+    .header.is-scrolled .header-inner { padding: 8px 16px; }
 
     .brand {
-      display: flex; align-items: center; gap: 10px;
+      display: flex; align-items: center; gap: 8px;
       text-decoration: none; color: var(--text-primary); cursor: pointer;
+      flex-shrink: 0;
     }
-    .brand img { height: 28px; width: auto; object-fit: contain; transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
-    .brand:hover img { transform: scale(1.1); }
-    .brand-divider { width: 1px; height: 18px; background: var(--glass-border-subtle); }
-    .brand-title { font-size: 13px; font-weight: 700; letter-spacing: -0.01em; color: var(--text-secondary); white-space: nowrap; }
+    .brand img { height: clamp(21px, 2.2vw, 28px); width: auto; object-fit: contain; transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    .brand:hover img { transform: scale(1.08); }
+    .brand-divider { width: 1px; height: 16px; background: var(--glass-border-subtle); }
+    .brand-title { font-size: clamp(11px, 1.1vw, 13px); font-weight: 700; letter-spacing: -0.01em; color: var(--text-secondary); white-space: nowrap; }
 
-    .search-wrapper { position: relative; flex: 1; max-width: 440px; transition: max-width 0.4s ease; }
+    .search-wrapper { position: relative; flex: 1; min-width: 90px; max-width: 440px; transition: max-width 0.4s ease; }
     .header.is-scrolled .search-wrapper { max-width: 340px; }
-    .search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; display: flex; }
+    .search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; display: flex; }
     .search-input {
-      width: 100%; height: 37px; padding: 0 16px 0 38px;
-      font-family: inherit; font-size: 13px; font-weight: 500;
+      width: 100%; height: 35px; padding: 0 12px 0 33px;
+      font-family: inherit; font-size: 12.5px; font-weight: 500;
       color: var(--text-primary); background: var(--glass-bg);
       backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);
       border: 1px solid var(--glass-border); box-shadow: var(--glass-highlight);
@@ -310,10 +311,10 @@
     }
     .search-input:focus { background: var(--glass-bg-elevated); border-color: var(--text-primary); }
 
-    .header-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .header-controls { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .btn-glass {
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      height: 36px; padding: 0 15px;
+      height: 35px; padding: 0 14px;
       font-family: inherit; font-size: 12.5px; font-weight: 600;
       color: var(--text-primary); background: var(--glass-bg-elevated);
       backdrop-filter: blur(26px) saturate(195%); -webkit-backdrop-filter: blur(26px) saturate(195%);
@@ -322,37 +323,38 @@
       transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.15s ease, background 0.2s ease;
     }
     .btn-glass:hover { transform: translateY(-2px) scale(1.03); border-color: var(--text-primary); }
-    .btn-glass.icon-only { width: 36px; padding: 0; }
+    .btn-glass.icon-only { width: 35px; padding: 0; }
 
+    /* MAIN CONTAINER KHÔNG CẮT BÓNG/CẠNH THẺ 3D */
     .main-container {
       max-width: var(--layout-max);
       width: 100%;
       margin: 0 auto;
-      padding: 8px var(--layout-gutter) 56px;
+      padding: 6px var(--layout-gutter) 56px;
       flex: 1;
-      overflow-x: clip;
+      overflow: visible;
     }
 
     /* HERO + MARQUEE */
-    .hero-showcase-wrap { margin-bottom: 48px; width: 100%; }
+    .hero-showcase-wrap { margin-bottom: 44px; width: 100%; }
     .hero-banner-box {
-      position: relative; width: 100%; border-radius: 26px; overflow: hidden;
+      position: relative; width: 100%; border-radius: clamp(18px, 2vw, 26px); overflow: hidden;
       border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow);
-      background: #090D16; aspect-ratio: 24 / 8; min-height: 190px; max-height: 460px;
+      background: #090D16; aspect-ratio: 24 / 8; min-height: 150px; max-height: 460px;
     }
     .hero-banner-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
     .marquee-ticker-bar {
-      margin-top: 14px; display: flex; align-items: center; gap: 14px;
-      padding: 9px 16px; border-radius: 999px; width: 100%;
+      margin-top: 12px; display: flex; align-items: center; gap: 12px;
+      padding: 8px 14px; border-radius: 999px; width: 100%;
       background: var(--glass-bg); backdrop-filter: blur(32px) saturate(200%); -webkit-backdrop-filter: blur(32px) saturate(200%);
       border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow), var(--glass-highlight);
       overflow: hidden;
     }
     .marquee-prefix {
       display: inline-flex; align-items: center; gap: 6px;
-      font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;
-      color: var(--text-primary); white-space: nowrap; padding-right: 12px;
+      font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-primary); white-space: nowrap; padding-right: 10px;
       border-right: 1px solid var(--glass-border-subtle); flex-shrink: 0;
     }
     .marquee-viewport {
@@ -364,39 +366,53 @@
     .marquee-ticker-bar:hover .marquee-track { animation-play-state: paused; }
     @keyframes marqueeLoop { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
     .marquee-item {
-      display: inline-flex; align-items: center; gap: 10px; padding: 0 20px;
-      font-size: 12.5px; font-weight: 700; color: var(--text-secondary); cursor: pointer; white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 8px; padding: 0 18px;
+      font-size: 12px; font-weight: 700; color: var(--text-secondary); cursor: pointer; white-space: nowrap;
     }
     .marquee-item:hover { color: var(--text-primary); }
     .marquee-dot { width: 5px; height: 5px; border-radius: 50%; background-color: currentColor; opacity: 0.72; }
 
-    /* FEATURED 3D CAROUSELS */
-    .featured-open-section { margin-bottom: 58px; position: relative; width: 100%; }
-    .dfvn-center-header { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 24px; padding: 0 8px; }
+    /* FEATURED 3D CAROUSELS — TRÀN FULL MÀN HÌNH, KHÔNG BỊ CẮT CỤT 2 BÊN */
+    .featured-open-section { margin-bottom: 54px; position: relative; width: 100%; overflow: visible; }
+    .dfvn-center-header { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 22px; padding: 0 8px; }
     .scroll-spin-favicon {
-      width: 46px; height: 46px; margin-bottom: 16px; background-color: #4bc2c5;
+      width: 44px; height: 44px; margin-bottom: 14px; background-color: #4bc2c5;
       -webkit-mask: url('/image/fa1.svg') no-repeat center / contain;
       mask: url('/image/fa1.svg') no-repeat center / contain;
       will-change: transform;
     }
-    .dfvn-section-title { font-size: clamp(21px, 2.4vw, 32px); font-weight: 800; letter-spacing: -0.03em; text-transform: uppercase; line-height: 1.18; }
-    .dfvn-section-sub { font-size: 13.5px; font-weight: 500; color: var(--text-secondary); margin-top: 7px; max-width: 620px; }
+    .dfvn-section-title { font-size: clamp(20px, 2.4vw, 32px); font-weight: 800; letter-spacing: -0.03em; text-transform: uppercase; line-height: 1.18; }
+    .dfvn-section-sub { font-size: clamp(12.5px, 1.3vw, 13.5px); font-weight: 500; color: var(--text-secondary); margin-top: 6px; max-width: 620px; }
 
     .featured-open-stage {
-      position: relative; width: 100%; height: clamp(230px, 31vw, 440px);
-      perspective: 2000px; display: flex; align-items: center; justify-content: center;
-      user-select: none; touch-action: pan-y; cursor: default;
-      overflow-x: clip; overflow-y: visible;
+      position: relative;
+      width: 100vw;
+      margin-left: calc(50% - 50vw);
+      height: clamp(210px, 31vw, 440px);
+      perspective: 2000px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      touch-action: pan-y;
+      cursor: default;
+      overflow: visible;
     }
     .featured-open-stage.is-dragging { cursor: grabbing !important; }
     .featured-3d-track {
       position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
       display: flex; align-items: center; justify-content: center;
+      overflow: visible;
     }
     .featured-3d-card {
-      position: absolute; width: clamp(260px, 44vw, 660px); max-width: 84vw;
-      aspect-ratio: 16 / 10; border-radius: 24px; cursor: pointer;
-      will-change: transform, opacity; backface-visibility: hidden; pointer-events: auto;
+      position: absolute;
+      width: clamp(220px, 44vw, 660px);
+      aspect-ratio: 16 / 10;
+      border-radius: clamp(16px, 2vw, 24px);
+      cursor: pointer;
+      will-change: transform, opacity;
+      backface-visibility: hidden;
+      pointer-events: auto;
     }
 
     .tilt-card-shell {
@@ -429,22 +445,22 @@
       position: absolute; inset: 0; z-index: 2;
       background: linear-gradient(180deg, rgba(5, 8, 16, 0.14) 0%, rgba(5, 8, 16, 0.16) 50%, rgba(5, 8, 16, 0.86) 100%);
       display: flex; flex-direction: column; justify-content: space-between;
-      padding: clamp(14px, 1.8vw, 22px); pointer-events: none;
+      padding: clamp(11px, 1.8vw, 22px); pointer-events: none;
     }
-    .featured-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .featured-card-bottom h3 { color: #FFFFFF; font-size: clamp(16px, 1.6vw, 22px); font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px; }
-    .featured-card-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .featured-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .featured-card-bottom h3 { color: #FFFFFF; font-size: clamp(14px, 1.6vw, 22px); font-weight: 800; letter-spacing: -0.02em; margin-bottom: 6px; }
+    .featured-card-meta { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     .feat-mini-pill {
-      padding: 3px 10px; font-size: 11px; font-weight: 700; border-radius: 999px;
+      padding: 2px 9px; font-size: clamp(9.5px, 1vw, 11px); font-weight: 700; border-radius: 999px;
       background: rgba(255, 255, 255, 0.18); backdrop-filter: blur(12px);
       color: #F8FAFC; border: 1px solid rgba(255, 255, 255, 0.28);
     }
     .pill-hot {
-      padding: 3px 10px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.04em; border-radius: 999px;
+      padding: 3px 9px; font-size: 10px; font-weight: 800; letter-spacing: 0.04em; border-radius: 999px;
       background: linear-gradient(135deg, #F97316, #EF4444); color: #FFF; box-shadow: 0 4px 14px rgba(239, 68, 68, 0.35);
     }
     .pill-exclusive {
-      padding: 3px 10px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.04em; border-radius: 999px;
+      padding: 3px 9px; font-size: 10px; font-weight: 800; letter-spacing: 0.04em; border-radius: 999px;
       background: linear-gradient(135deg, #0D9488 0%, #4bc2c5 100%); color: #FFFFFF; box-shadow: 0 4px 14px rgba(75, 194, 197, 0.38);
     }
 
@@ -479,7 +495,7 @@
     .filter-badge-count { padding: 1px 7px; font-size: 11px; font-weight: 800; border-radius: 999px; background: var(--accent-teal); color: #FFFFFF; }
 
     .filter-popover {
-      position: absolute; top: calc(100% + 10px); right: 0; width: min(310px, calc(100vw - 28px)); padding: 16px;
+      position: absolute; top: calc(100% + 10px); right: 0; width: min(310px, calc(100vw - 24px)); padding: 16px;
       border-radius: var(--radius-xl); background: var(--glass-bg-elevated);
       backdrop-filter: blur(36px) saturate(210%); -webkit-backdrop-filter: blur(36px) saturate(210%);
       border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow), var(--glass-highlight);
@@ -498,7 +514,7 @@
     .filter-option-chip.active { background: var(--pill-active-bg); color: var(--pill-active-text); border-color: var(--pill-active-bg); }
 
     /* HOME GRID */
-    .project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 22px; width: 100%; }
+    .project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; width: 100%; }
     .project-card { border-radius: var(--radius-xl); cursor: pointer; transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease; display: flex; flex-direction: column; }
     .project-card:hover { transform: translateY(-6px) scale(1.015); }
     .card-cover { position: relative; width: 100%; aspect-ratio: 16 / 10; background: rgba(125, 135, 150, 0.12); overflow: hidden; border-bottom: 1px solid var(--glass-border-subtle); }
@@ -506,9 +522,9 @@
     .project-card:hover .card-cover img.cover-photo { transform: scale(1.06); }
     .cover-fallback { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
     .cover-fallback img { width: 104px; height: auto; opacity: 0.42; object-fit: contain; }
-    .badge-stack-top { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 6px; pointer-events: none; }
-    .badge-status { padding: 4px 10px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; background: rgba(15, 23, 42, 0.68); backdrop-filter: blur(12px); color: #FFFFFF; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.2); }
-    .badge-category { padding: 4px 10px; font-size: 10.5px; font-weight: 700; background: rgba(255, 255, 255, 0.86); backdrop-filter: blur(12px); color: #0F172A; border-radius: 999px; border: 1px solid rgba(15, 23, 42, 0.12); }
+    .badge-stack-top { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 6px; pointer-events: none; }
+    .badge-status { padding: 3px 9px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; background: rgba(15, 23, 42, 0.68); backdrop-filter: blur(12px); color: #FFFFFF; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.2); }
+    .badge-category { padding: 3px 9px; font-size: 10px; font-weight: 700; background: rgba(255, 255, 255, 0.86); backdrop-filter: blur(12px); color: #0F172A; border-radius: 999px; border: 1px solid rgba(15, 23, 42, 0.12); }
     .badge-photo-count { position: absolute; bottom: 12px; right: 12px; z-index: 3; display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; font-size: 11px; font-weight: 700; background: rgba(15, 23, 42, 0.65); color: #FFFFFF; border-radius: 999px; backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.18); }
     .card-info { padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; position: relative; z-index: 3; }
     .card-name { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary); }
@@ -651,8 +667,8 @@
     }
     .unit-copy-btn:hover { background: var(--accent-teal); color: #FFF; border-color: var(--accent-teal); }
 
-    /* GALLERY 3D */
-    .open-gallery-section { margin-top: 12px; margin-bottom: 36px; width: 100%; overflow-x: clip; overflow-y: visible; }
+    /* GALLERY 3D — KHÔNG BỊ CẮT 2 BÊN + PHÂN BIỆT RÕ THẺ CUỘN 3D VÀ XẾP LỚP */
+    .open-gallery-section { margin-top: 12px; margin-bottom: 36px; width: 100%; overflow: visible; }
     .gallery-mode-switch {
       display: inline-flex; align-items: center; background: var(--glass-bg);
       backdrop-filter: blur(26px) saturate(195%); -webkit-backdrop-filter: blur(26px) saturate(195%);
@@ -666,26 +682,35 @@
     .mode-pill.active { background: var(--pill-active-bg); color: var(--pill-active-text); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); }
 
     .stage-3d-viewport {
-      position: relative; width: 100%; height: clamp(240px, 34vw, 500px);
-      perspective: 2050px; overflow-x: clip; overflow-y: visible; display: flex; align-items: center; justify-content: center;
-      user-select: none; touch-action: pan-y; cursor: default;
+      position: relative;
+      width: 100vw;
+      margin-left: calc(50% - 50vw);
+      height: clamp(230px, 34vw, 500px);
+      perspective: 2050px;
+      overflow: visible;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      touch-action: pan-y;
+      cursor: default;
     }
     .stage-3d-viewport.is-dragging { cursor: grabbing !important; }
     .stage-3d-track { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; display: flex; align-items: center; justify-content: center; overflow: visible; }
-    .card-3d-slide { position: absolute; width: clamp(260px, 48vw, 740px); max-width: 84vw; aspect-ratio: 16 / 10; cursor: pointer; will-change: transform, opacity; backface-visibility: hidden; }
-    .card-3d-slide .tilt-card-shell { border-radius: 22px; }
+    .card-3d-slide { position: absolute; width: clamp(230px, 48vw, 740px); aspect-ratio: 16 / 10; cursor: pointer; will-change: transform, opacity; backface-visibility: hidden; }
+    .card-3d-slide .tilt-card-shell { border-radius: clamp(16px, 2vw, 22px); }
     .card-3d-slide.is-center .tilt-card-shell {
       border-color: rgba(255, 255, 255, 0.85);
       box-shadow: 0 36px 72px -14px rgba(0, 0, 0, 0.45), 0 0 34px rgba(75, 194, 197, 0.32), inset 0 1.5px 1px rgba(255, 255, 255, 0.65);
     }
     .card-3d-caption {
-      position: absolute; bottom: 16px; left: 16px; right: 16px;
+      position: absolute; bottom: 14px; left: 14px; right: 14px;
       display: flex; align-items: center; justify-content: space-between;
       opacity: 0; transform: translateY(6px); transition: all 0.28s ease; z-index: 5; pointer-events: none;
     }
     .card-3d-slide.is-center .card-3d-caption { opacity: 1; transform: translateY(0); }
     .slide-pill-tag {
-      padding: 5px 13px; font-size: 11.5px; font-weight: 700; color: #FFFFFF;
+      padding: 4px 12px; font-size: 11px; font-weight: 700; color: #FFFFFF;
       background: rgba(15, 23, 42, 0.80); backdrop-filter: blur(12px);
       border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.26); display: inline-flex; align-items: center; gap: 5px;
     }
@@ -693,14 +718,14 @@
     .slide-zoom-btn:hover { background: var(--accent-teal); border-color: #99F6E4; transform: scale(1.06); }
 
     .stage-nav-btn {
-      position: absolute; top: 50%; transform: translateY(-50%); z-index: 60;
+      position: absolute; top: 50%; transform: translateY(-50%); z-index: 120;
       width: 42px; height: 42px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.34);
       background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(18px); color: #FFFFFF;
       display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
     }
     .stage-nav-btn:hover { background: var(--accent-teal); transform: translateY(-50%) scale(1.08); }
-    .stage-nav-btn.prev { left: 6px; }
-    .stage-nav-btn.next { right: 6px; }
+    .stage-nav-btn.prev { left: max(12px, calc(50vw - 660px)); }
+    .stage-nav-btn.next { right: max(12px, calc(50vw - 660px)); }
 
     .timeline-scrubber-wrap {
       margin-top: 8px; padding: 10px 20px; border-radius: 999px;
@@ -842,34 +867,41 @@
       color: var(--text-muted);
     }
 
-    /* PORTRAIT & MOBILE OPTIMIZATION */
-    @media (orientation: portrait) and (max-width: 1024px) {
-      .hero-banner-box { aspect-ratio: 16 / 8; }
-      .featured-open-stage { height: 295px; }
-      .featured-3d-card { width: 74vw; max-width: 520px; }
-      .stage-3d-viewport { height: 310px; }
-      .card-3d-slide { width: 76vw; max-width: 540px; }
-      .inline-360-stage { height: 46vh; min-height: 350px; }
-    }
-
+    /* ĐỒNG NHẤT GIAO DIỆN MOBILE CHROME / SAFARI / SAMSUNG BROWSER (ẢNH 3) */
     @media (max-width: 768px) {
-      .header.is-scrolled { border-radius: 22px; width: calc(100% - 20px); }
-      .header-inner { flex-wrap: wrap; padding: 12px 14px; gap: 10px; }
-      .brand img { height: 25px; }
-      .search-wrapper { order: 3; max-width: 100% !important; width: 100%; flex-basis: 100%; }
-      .hero-showcase-wrap { margin-bottom: 34px; }
-      .hero-banner-box { aspect-ratio: 16 / 9; border-radius: 18px; min-height: 160px; }
-      .featured-open-section { margin-bottom: 42px; }
-      .featured-open-stage { height: 225px; }
-      .featured-3d-card { width: 82vw; border-radius: 18px; }
+      .header.is-scrolled { border-radius: 999px; width: calc(100% - 20px); }
+      .header-inner { flex-wrap: nowrap; padding: 10px 12px; gap: 7px; }
+      .brand { gap: 6px; }
+      .brand img { height: 21px; }
+      .brand-divider { height: 14px; }
+      .brand-title { font-size: 11px; }
+      .search-wrapper { flex: 1; min-width: 80px; max-width: none !important; }
+      .search-input { height: 32px; font-size: 11.5px; padding: 0 10px 0 28px; }
+      .search-icon { left: 9px; }
+      .btn-glass { height: 32px; padding: 0 10px; font-size: 11.5px; gap: 4px; }
+      .btn-glass.icon-only { width: 32px; padding: 0; }
+
+      .hero-showcase-wrap { margin-bottom: 30px; }
+      .hero-banner-box { aspect-ratio: 22 / 9; border-radius: 16px; min-height: 135px; }
+      .marquee-ticker-bar { padding: 7px 12px; gap: 8px; }
+      .marquee-prefix { font-size: 10px; padding-right: 8px; }
+
+      .featured-open-section { margin-bottom: 38px; }
+      .scroll-spin-favicon { width: 36px; height: 36px; margin-bottom: 10px; }
+      .featured-open-stage { height: 42vw; min-height: 175px; max-height: 280px; }
+      .featured-3d-card { width: 62vw; max-width: 460px; border-radius: 16px; }
+
+      .stage-3d-viewport { height: 44vw; min-height: 185px; max-height: 300px; }
+      .card-3d-slide { width: 64vw; max-width: 480px; }
+      .card-3d-slide .tilt-card-shell { border-radius: 15px; }
+      .stage-nav-btn { width: 34px; height: 34px; }
+      .stage-nav-btn.prev { left: 8px; }
+      .stage-nav-btn.next { right: 8px; }
+
       .project-grid { grid-template-columns: 1fr; gap: 16px; }
       .detail-hero { padding: 18px; }
       .glass-panel { padding: 16px; }
       .inline-360-stage { height: 46vh; min-height: 300px; }
-      .stage-3d-viewport { height: 235px; }
-      .card-3d-slide { width: 84vw; }
-      .card-3d-slide .tilt-card-shell { border-radius: 16px; }
-      .stage-nav-btn { width: 34px; height: 34px; }
       .modal-overlay { padding: 0; }
       .modal-window { max-height: 100vh; border-radius: 0; }
       .footer { padding: 26px 18px; }
@@ -898,16 +930,16 @@
       </a>
 
       <div class="search-wrapper" id="searchBox">
-        <span class="search-icon"><i data-lucide="search" style="width:15px;height:15px;"></i></span>
+        <span class="search-icon"><i data-lucide="search" style="width:14px;height:14px;"></i></span>
         <input type="text" id="searchInput" class="search-input" placeholder="Tìm nhanh dự án..." />
       </div>
 
       <div class="header-controls">
         <button class="btn-glass icon-only" id="themeToggleBtn" title="Chuyển giao diện Sáng / Tối">
-          <i id="themeIcon" data-lucide="moon" style="width:16px;height:16px;"></i>
+          <i id="themeIcon" data-lucide="moon" style="width:15px;height:15px;"></i>
         </button>
         <button class="btn-glass" id="refreshBtn" title="Đồng bộ dữ liệu mới nhất">
-          <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i>
+          <i data-lucide="refresh-cw" style="width:13px;height:13px;"></i>
           <span>Làm mới</span>
         </button>
       </div>
@@ -1011,7 +1043,6 @@
         }
       }, true);
 
-      // Phát hiện mở DevTools qua thay đổi kích thước khung nhìn trên desktop
       let devtoolsAlerted = false;
       setInterval(() => {
         const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
@@ -1147,16 +1178,35 @@
       wrapperEl.addEventListener('pointerleave', resetTilt);
     }
 
+    // THUẬT TOÁN 3D: PHÂN BIỆT RÕ "THẺ CUỘN 3D" (COVERFLOW) VÀ "XẾP LỚP" (CARD DECK)
     function applyUprightDepthTransform(el, delta, mode = 'coverflow') {
       const absD = Math.abs(delta);
       const sign = Math.max(-1, Math.min(1, delta));
-      const isPortraitMobile = window.innerWidth <= 768;
-      const spreadX = isPortraitMobile ? 22 : (mode === 'fan' ? 32 : 46);
+      const isMobile = window.innerWidth <= 768;
 
       if (mode === 'fan') {
-        el.style.transform = `translate3d(${delta * spreadX}%, 0px, ${-Math.pow(absD, 1.15) * 220}px) scale(${Math.max(0.54, Math.pow(0.84, absD)).toFixed(4)})`;
+        // CHẾ ĐỘ XẾP LỚP (DECK / STACK): Thẻ sau xếp chồng phía sau, thu nhỏ & nhô cạnh lên theo tầng
+        if (delta < 0) {
+          // Thẻ đã lật qua bên trái: trượt bay sang trái và thu gọn mượt mà
+          const swipeX = delta * (isMobile ? 96 : 112);
+          const rotZ = Math.max(-10, delta * 8);
+          const sc = Math.max(0.75, 1 + delta * 0.12);
+          el.style.transform = `translate3d(${swipeX}%, ${absD * 8}px, ${-absD * 60}px) rotateZ(${rotZ.toFixed(2)}deg) scale(${sc.toFixed(4)})`;
+        } else {
+          // Thẻ phía trước & các thẻ đang xếp chồng phía sau
+          const stackOffsetY = -Math.min(48, delta * (isMobile ? 10 : 14));
+          const stackOffsetX = delta * (isMobile ? 4.5 : 6.5);
+          const stackZ = -delta * 150;
+          const stackScale = Math.max(0.66, 1 - delta * 0.075);
+          el.style.transform = `translate3d(${stackOffsetX.toFixed(2)}%, ${stackOffsetY.toFixed(1)}px, ${stackZ.toFixed(0)}px) scale(${stackScale.toFixed(4)})`;
+        }
       } else {
-        el.style.transform = `translate3d(${delta * spreadX}%, 0px, ${-Math.pow(absD, 1.2) * 280}px) rotateY(${(-sign * Math.min(8, absD * 5)).toFixed(2)}deg) scale(${Math.max(0.50, Math.pow(0.80, absD)).toFixed(4)})`;
+        // CHẾ ĐỘ THẺ CUỘN 3D (COVERFLOW): Trải ngang 2 cánh & xoay nghiêng 3D
+        const spreadX = isMobile ? 54 : 52;
+        const rotY = -sign * Math.min(isMobile ? 16 : 22, absD * 14);
+        const zDepth = -Math.pow(absD, 1.15) * (isMobile ? 210 : 280);
+        const scaleVal = Math.max(0.55, Math.pow(isMobile ? 0.80 : 0.82, absD));
+        el.style.transform = `translate3d(${(delta * spreadX).toFixed(2)}%, 0px, ${zDepth.toFixed(0)}px) rotateY(${rotY.toFixed(2)}deg) scale(${scaleVal.toFixed(4)})`;
       }
     }
 
@@ -1184,8 +1234,8 @@
 
       document.querySelectorAll('.fallback-logo-img').forEach((img) => { img.src = footerAvhSrc; });
       themeToggleBtn.innerHTML = isDark
-        ? '<i data-lucide="sun" style="width:16px;height:16px;"></i>'
-        : '<i data-lucide="moon" style="width:16px;height:16px;"></i>';
+        ? '<i data-lucide="sun" style="width:15px;height:15px;"></i>'
+        : '<i data-lucide="moon" style="width:15px;height:15px;"></i>';
 
       Object.keys(featuredCarousels).forEach(id => renderFeaturedFrame(id));
       if (document.getElementById('stage3DTrack')) render3DFrame(false);
@@ -1574,7 +1624,7 @@
             <div class="card-3d-dimmer"></div>
             <div class="featured-card-overlay">
               <div class="featured-card-top">
-                <div style="display:flex;gap:6px;align-items:center;">
+                <div style="display:flex;gap:5px;align-items:center;">
                   <span class="badge-status">${proj.status}</span>
                   ${proj.category ? `<span class="badge-category">${proj.category}</span>` : ''}
                 </div>
@@ -1655,7 +1705,7 @@
           }
         }
         if (!state.moved) return;
-        const sens = window.innerWidth <= 768 ? 240 : 360;
+        const sens = window.innerWidth <= 768 ? 220 : 360;
         state.vPos = startV - dx / sens; state.tPos = state.vPos;
         const dt = Math.max(8, now - lastT);
         state.vel = state.vel * 0.5 + (-(e.clientX - lastX) / sens) * (16.67 / dt) * 0.5;
@@ -1715,8 +1765,8 @@
       const cards = track.querySelectorAll('.featured-3d-card');
       const total = cards.length;
       const centerIdx = normalizeIndex(Math.round(state.vPos), total);
-      const maxDim = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dimmer-max')) || 0.64;
-      const maxSpreadLimit = window.innerWidth <= 768 ? 1.8 : 3.5;
+      const maxDim = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dimmer-max')) || 0.62;
+      const maxSpreadLimit = window.innerWidth <= 768 ? 2.4 : 4.2;
 
       cards.forEach((card, idx) => {
         const delta = getShortestCircularDelta(idx, state.vPos, total);
@@ -2296,20 +2346,44 @@
       const total = slides.length;
       if (!total) return;
       const centerIdx = normalizeIndex(Math.round(virtualPos), total);
-      const maxDim = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dimmer-max')) || 0.64;
-      const maxSpreadLimit = window.innerWidth <= 768 ? 1.8 : 4.0;
+      const maxDim = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dimmer-max')) || 0.62;
+      const isFan = galleryViewMode === 'fan';
 
       slides.forEach((slide, idx) => {
         const delta = getShortestCircularDelta(idx, virtualPos, total);
         const absDelta = Math.abs(delta);
         const isCenter = idx === centerIdx && absDelta < 0.35;
         slide.classList.toggle('is-center', isCenter);
-        if (absDelta > maxSpreadLimit) { slide.style.visibility = 'hidden'; slide.style.pointerEvents = 'none'; return; }
-        slide.style.visibility = 'visible'; slide.style.pointerEvents = 'auto';
-        slide.style.zIndex = String(isCenter ? 100 : (50 - Math.round(absDelta * 12)));
-        slide.style.opacity = String(Math.max(0.45, 1 - absDelta * 0.25));
-        const dimmerEl = slide.querySelector('.card-3d-dimmer');
-        if (dimmerEl) dimmerEl.style.setProperty('--dim-opacity', Math.min(maxDim, absDelta * (maxDim * 0.42)).toFixed(3));
+
+        if (isFan) {
+          // Chế độ Xếp lớp: hiển thị tối đa 4 lớp phía sau + 1 lớp đang trượt ra bên trái
+          if (delta < -1.35 || delta > 4.2) {
+            slide.style.visibility = 'hidden';
+            slide.style.pointerEvents = 'none';
+            return;
+          }
+          slide.style.visibility = 'visible';
+          slide.style.pointerEvents = 'auto';
+          slide.style.zIndex = String(delta < 0 ? 110 : (100 - Math.round(delta * 10)));
+          slide.style.opacity = delta < 0
+            ? String(Math.max(0, 1 + delta * 0.85))
+            : String(Math.max(0.35, 1 - delta * 0.16));
+          const dimmerEl = slide.querySelector('.card-3d-dimmer');
+          if (dimmerEl) {
+            const dimVal = delta > 0 ? Math.min(maxDim, delta * 0.16) : 0;
+            dimmerEl.style.setProperty('--dim-opacity', dimVal.toFixed(3));
+          }
+        } else {
+          // Chế độ Thẻ cuộn 3D: trải đều 2 cánh ra tận mép màn hình
+          const maxSpreadLimit = window.innerWidth <= 768 ? 2.4 : 4.2;
+          if (absDelta > maxSpreadLimit) { slide.style.visibility = 'hidden'; slide.style.pointerEvents = 'none'; return; }
+          slide.style.visibility = 'visible'; slide.style.pointerEvents = 'auto';
+          slide.style.zIndex = String(isCenter ? 100 : (50 - Math.round(absDelta * 12)));
+          slide.style.opacity = String(Math.max(0.45, 1 - absDelta * 0.22));
+          const dimmerEl = slide.querySelector('.card-3d-dimmer');
+          if (dimmerEl) dimmerEl.style.setProperty('--dim-opacity', Math.min(maxDim, absDelta * (maxDim * 0.42)).toFixed(3));
+        }
+
         applyUprightDepthTransform(slide, delta, galleryViewMode);
       });
 
