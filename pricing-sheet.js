@@ -18,10 +18,9 @@
     sheetNames: [],
     visibleSheets: [],
     activeTabIdx: 0,
-    inputs: [],
+    inputsBySheet: {},
     axisRules: [],
-    axisLabelCell: null,
-    axisAmountCell: null
+    axisCellsBySheet: {}
   };
 
   // ========================================================================
@@ -121,7 +120,7 @@
   }
 
   // ========================================================================
-  // 4. BÓC TÁCH MÃ CĂN [MÃ TÒA-TẦNG-TRỤC CĂN] & BẢNG CHIẾT KHẤU ARIA
+  // 4. TIỆN ÍCH CHUYỂN ĐỔI NGÀY THÁNG, TIỀN TỆ & BÓC TÁCH MÃ CĂN
   // ========================================================================
   function getCurrentSlug() {
     return window.location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0].toLowerCase();
@@ -131,6 +130,45 @@
     const h1 = document.querySelector('h1, .detail-title, .project-title');
     const txt = h1 ? String(h1.textContent || '').trim() : '';
     return txt || getCurrentSlug().toUpperCase();
+  }
+
+  function dateToExcelSerial(dateObj) {
+    if (!(dateObj instanceof Date) || isNaN(dateObj.getTime())) return null;
+    return Math.round(
+      (Date.UTC(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate()) -
+        Date.UTC(1899, 11, 30)) /
+        86400000
+    );
+  }
+
+  function isoDateToExcelSerial(isoStr) {
+    const m = String(isoStr || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const y = parseInt(m[1], 10);
+    const mo = parseInt(m[2], 10) - 1;
+    const d = parseInt(m[3], 10);
+    return Math.round((Date.UTC(y, mo, d) - Date.UTC(1899, 11, 30)) / 86400000);
+  }
+
+  function excelSerialToIsoDate(serial) {
+    if (typeof serial !== 'number' || isNaN(serial)) return '';
+    const utcDays = Math.floor(serial - 25569);
+    const d = new Date(utcDays * 86400 * 1000);
+    if (isNaN(d.getTime())) return '';
+    const yyyy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  function excelSerialToDateStr(serial) {
+    const utcDays = Math.floor(serial - 25569);
+    const d = new Date(utcDays * 86400 * 1000);
+    if (isNaN(d.getTime())) return String(serial);
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const yyyy = d.getUTCFullYear();
+    return `${dd}/${mm}/${yyyy}`;
   }
 
   function parseCurrencyString(raw) {
@@ -247,8 +285,111 @@
   }
 
   // ========================================================================
-  // 5. ĐỌC FILE .XLSX & XÂY ĐỒ THỊ CÔNG THỨC HYPERFORMULA
+  // 5. TRÍCH XUẤT DANH SÁCH DROPDOWN TỪ DATA VALIDATION & VLOOKUP
   // ========================================================================
+  function readRangeOptions(wb, defaultWs, refStr) {
+    if (!refStr) return [];
+    let targetWs = defaultWs;
+    let rangePart = String(refStr).trim().replace(/^=/, '');
+
+    if (rangePart.includes('!')) {
+      const bangIdx = rangePart.lastIndexOf('!');
+      const rawSheet = rangePart.slice(0, bangIdx).replace(/^'|'$/g, '');
+      rangePart = rangePart.slice(bangIdx + 1);
+      if (wb.Sheets[rawSheet]) {
+        targetWs = wb.Sheets[rawSheet];
+      }
+    }
+
+    const cleanRange = rangePart.replace(/\$/g, '');
+    if (!cleanRange.includes(':')) {
+      return cleanRange
+        .replace(/^"|"$/g, '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+
+    try {
+      const decoded = window.XLSX.utils.decode_range(cleanRange);
+      const opts = [];
+      const seen = new Set();
+      for (let r = decoded.s.r; r <= decoded.e.r; r++) {
+        const cell = targetWs[window.XLSX.utils.encode_cell({ r, c: decoded.s.c })];
+        const val = cell && cell.v !== undefined && cell.v !== null ? String(cell.v).trim() : '';
+        if (val && !seen.has(val)) {
+          seen.add(val);
+          opts.push(val);
+        }
+      }
+      return opts;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function extractDropdownOptionsForCell(wb, ws, a1, r, c) {
+    // 1. Kiểm tra Data Validation gốc của Excel (nếu có)
+    const dvs = ws['!dataValidation'] || [];
+    for (const dv of dvs) {
+      if (dv.type && dv.type !== 'list') continue;
+      const sqrefs = String(dv.sqref || '').split(/\s+/).filter(Boolean);
+      for (const sq of sqrefs) {
+        const cleanSq = sq.replace(/\$/g, '');
+        try {
+          if (cleanSq.includes(':')) {
+            const rng = window.XLSX.utils.decode_range(cleanSq);
+            if (r >= rng.s.r && r <= rng.e.r && c >= rng.s.c && c <= rng.e.c) {
+              const opts = readRangeOptions(wb, ws, dv.formula1);
+              if (opts.length) return opts;
+            }
+          } else if (cleanSq.toUpperCase() === a1.toUpperCase()) {
+            const opts = readRangeOptions(wb, ws, dv.formula1);
+            if (opts.length) return opts;
+          }
+        } catch (_) {}
+      }
+    }
+
+    // 2. Quét công thức VLOOKUP(a1, range, ...) trong cùng sheet để lấy danh sách tra cứu chuẩn
+    if (!ws['!ref']) return [];
+    const sheetRange = window.XLSX.utils.decode_range(ws['!ref']);
+    const escapedA1 = a1.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const vlookupRe = new RegExp(
+      `VLOOKUP\\s*\\(\\s*\\$?${escapedA1}\\s*,\\s*([^,]+)\\s*,`,
+      'i'
+    );
+
+    for (let rr = 0; rr <= sheetRange.e.r; rr++) {
+      for (let cc = 0; cc <= sheetRange.e.c; cc++) {
+        const cell = ws[window.XLSX.utils.encode_cell({ r: rr, c: cc })];
+        if (!cell || !cell.f) continue;
+        const m = String(cell.f).match(vlookupRe);
+        if (m && m[1]) {
+          const opts = readRangeOptions(wb, ws, m[1]);
+          if (opts.length) return opts;
+        }
+      }
+    }
+
+    return [];
+  }
+
+  // ========================================================================
+  // 6. ĐỌC FILE .XLSX & XÂY ĐỒ THỊ CÔNG THỨC HYPERFORMULA
+  // ========================================================================
+  function normalizeExcelFormula(rawFormula) {
+    let f = String(rawFormula || '').trim();
+    if (!f) return '';
+    // Loại bỏ tiền tố _xlfn. / _xlws. để HyperFormula tính chuẩn các hàm mới
+    f = f.replace(/_xl(?:fn|ws)\./gi, '');
+    // Bọc VLOOKUP cấp ngoài cùng bằng IFERROR(..., 0) để tránh #N/A làm sập dây chuyền khi ô chọn trống
+    if (/^VLOOKUP\s*\(/i.test(f)) {
+      f = `IFERROR(${f}, 0)`;
+    }
+    return '=' + f;
+  }
+
   async function loadProjectWorkbook(slug) {
     if (workbookCache.has(slug)) return workbookCache.get(slug);
 
@@ -274,11 +415,19 @@
       type: 'array',
       cellFormula: true,
       cellNF: true,
-      cellStyles: true
+      cellStyles: true,
+      cellDates: true
     });
 
+    // Lọc bỏ sheet ẩn (Hidden = 1 hoặc 2 trong wb.Workbook.Sheets) và sheet dữ liệu phụ
+    const hiddenSheets = new Set(
+      (wb.Workbook && Array.isArray(wb.Workbook.Sheets) ? wb.Workbook.Sheets : [])
+        .filter((s) => s && s.Hidden && Number(s.Hidden) !== 0)
+        .map((s) => s.name)
+    );
+
     const visibleSheets = wb.SheetNames.filter(
-      (n) => !/giỏ|bảng hàng|data|config|tra cứu/i.test(n)
+      (n) => !hiddenSheets.has(n) && !/giỏ|bảng hàng|data|config|tra cứu/i.test(n)
     );
 
     const hfSheets = {};
@@ -289,8 +438,8 @@
         return;
       }
       const range = window.XLSX.utils.decode_range(ws['!ref']);
-      const maxR = Math.min(range.e.r, 85);
-      const maxC = Math.min(range.e.c, 16);
+      const maxR = Math.min(Math.max(range.e.r, 100), 350);
+      const maxC = Math.min(Math.max(range.e.c, 18), 40);
       const grid = [];
 
       for (let r = 0; r <= maxR; r++) {
@@ -300,9 +449,11 @@
           if (!cell) {
             rowArr.push(null);
           } else if (cell.f) {
-            // Loại bỏ tiền tố _xlfn. để HyperFormula tính chuẩn các hàm IFS, XLOOKUP, MAXIFS...
-            const cleanFormula = String(cell.f).replace(/_xlfn\./gi, '');
-            rowArr.push('=' + cleanFormula);
+            rowArr.push(normalizeExcelFormula(cell.f));
+          } else if (cell.v instanceof Date) {
+            rowArr.push(dateToExcelSerial(cell.v));
+          } else if (typeof cell.v === 'string') {
+            rowArr.push(cell.v.trim());
           } else {
             rowArr.push(cell.v !== undefined ? cell.v : null);
           }
@@ -313,7 +464,8 @@
     });
 
     const hf = window.HyperFormula.buildFromSheets(hfSheets, {
-      licenseKey: 'gpl-v3'
+      licenseKey: 'gpl-v3',
+      nullDate: { year: 1899, month: 12, day: 30 }
     });
 
     const axisRules = extractAxisDiscountRules(wb);
@@ -322,73 +474,174 @@
     return pack;
   }
 
-  function detectEditableInputs(wb, hf, firstSheetName) {
-    const ws = wb.Sheets[firstSheetName];
+  function detectEditableInputs(wb, hf, sheetName) {
+    const ws = wb.Sheets[sheetName];
     if (!ws || !ws['!ref']) return { inputs: [], axisLabelCell: null, axisAmountCell: null };
 
-    const sheetId = hf.getSheetId(firstSheetName);
+    const sheetId = hf.getSheetId(sheetName);
     const range = window.XLSX.utils.decode_range(ws['!ref']);
     const merges = ws['!merges'] || [];
-    const maxR = Math.min(range.e.r, 45);
-    const maxC = Math.min(range.e.c, 9);
+    const maxR = Math.min(range.e.r, 65);
+    const maxC = Math.min(range.e.c, 12);
 
     const findMergeMaster = (r, c) => {
       const m = merges.find((mg) => r >= mg.s.r && r <= mg.e.r && c >= mg.s.c && c <= mg.e.c);
       return m ? { r: m.s.r, c: m.s.c, colSpan: m.e.c - m.s.c + 1 } : { r, c, colSpan: 1 };
     };
 
+    // Xác định ranh giới cột bảng tham chiếu bên phải (vd cột J "* Tự điền thông tin")
+    let refTableStartCol = maxC + 1;
+    for (let r = 0; r <= Math.min(maxR, 25); r++) {
+      for (let c = 2; c <= maxC; c++) {
+        const cell = ws[window.XLSX.utils.encode_cell({ r, c })];
+        const txt = cell ? String(cell.v || '').trim().toLowerCase() : '';
+        if (txt.startsWith('*') || txt.includes('tự điền thông tin') || txt.includes('loại trục căn')) {
+          if (c < refTableStartCol) refTableStartCol = c;
+        }
+      }
+    }
+
     const inputs = [];
     const seen = new Set();
     let axisLabelCell = null;
     let axisAmountCell = null;
 
+    const classifyBind = (lowTxt) => {
+      if (/mã\s*căn/.test(lowTxt)) return 'macan';
+      if (/diện\s*tích/.test(lowTxt)) return 'dientich';
+      if (/loại\s*căn/.test(lowTxt)) return 'loaican';
+      if (/giá\s*trị\s*căn\s*hộ.*vat|giá\s*niêm\s*yết/.test(lowTxt)) return 'giaban';
+      if (/chiết\s*khấu\s*dành\s*cho\s*căn/.test(lowTxt)) return 'cktruc';
+      if (/ngày\s*đặt\s*cọc|đặt\s*cọc/.test(lowTxt)) return 'ngaycoc';
+      return '';
+    };
+
     for (let r = 0; r <= maxR; r++) {
-      for (let c = 0; c < maxC; c++) {
+      // Kiểm tra xem cột A hoặc cột B có đánh dấu * cho cả dòng không (mẫu Aria, Prima Bay, Radisson)
+      let rowHasStarMarker = false;
+      for (let mc = 0; mc <= 1; mc++) {
+        const markCell = ws[window.XLSX.utils.encode_cell({ r, c: mc })];
+        const markVal = markCell ? String(markCell.v || '').trim() : '';
+        if (markVal === '*' || markVal === '(*)') {
+          rowHasStarMarker = true;
+          break;
+        }
+      }
+
+      for (let c = 0; c < refTableStartCol; c++) {
         const cell = ws[window.XLSX.utils.encode_cell({ r, c })];
         const rawTxt = cell ? String(cell.v || '').trim() : '';
-        if (!rawTxt || rawTxt.startsWith('*')) continue;
+        if (!rawTxt || rawTxt === '*' || rawTxt === '(*)' || rawTxt.startsWith('*')) continue;
 
         const low = rawTxt.toLowerCase();
-        const isStarField = rawTxt.includes('*');
-        let bind = '';
-        if (/mã\s*căn/.test(low)) bind = 'macan';
-        else if (/diện\s*tích/.test(low)) bind = 'dientich';
-        else if (/loại\s*căn/.test(low)) bind = 'loaican';
-        else if (/giá\s*trị\s*căn\s*hộ.*vat|giá\s*niêm\s*yết/.test(low)) bind = 'giaban';
-        else if (/chiết\s*khấu\s*dành\s*cho\s*căn/.test(low)) bind = 'cktruc';
+        const bind = classifyBind(low);
+        const isLabelStar = rawTxt.includes('*');
 
-        if (!isStarField && !bind) continue;
+        // Chỉ xét các dòng có dấu * ở cột B, dấu * trong nhãn, hoặc khớp từ khóa trường nhập liệu
+        if (!rowHasStarMarker && !isLabelStar && !bind) continue;
+        // Bỏ qua các ô text dài giải thích ở cột diễn giải nếu không phải nhãn trường
+        if (c >= 4 && !isLabelStar && bind !== 'ngaycoc') continue;
 
         const m = findMergeMaster(r, c);
-        const valCol = m.c + m.colSpan;
-        if (valCol > maxC) continue;
-
-        const valMaster = findMergeMaster(r, valCol);
-        const a1 = window.XLSX.utils.encode_cell({ r: valMaster.r, c: valMaster.c });
-        const targetCell = ws[a1];
-        const hasFormula = Boolean(targetCell && targetCell.f);
+        const startSearchCol = m.c + m.colSpan;
+        if (startSearchCol >= refTableStartCol) continue;
 
         if (bind === 'cktruc') {
+          const valMaster = findMergeMaster(r, startSearchCol);
+          const a1 = window.XLSX.utils.encode_cell({ r: valMaster.r, c: valMaster.c });
           axisLabelCell = { sheetId, r: valMaster.r, c: valMaster.c, a1 };
           const nextCol = valMaster.c + valMaster.colSpan;
-          const amtMaster = findMergeMaster(r, nextCol);
-          const amtA1 = window.XLSX.utils.encode_cell({ r: amtMaster.r, c: amtMaster.c });
-          axisAmountCell = {
-            sheetId,
-            r: amtMaster.r,
-            c: amtMaster.c,
-            a1: amtA1,
-            hasFormula: Boolean(ws[amtA1] && ws[amtA1].f)
-          };
-          continue;
+          if (nextCol < refTableStartCol) {
+            const amtMaster = findMergeMaster(r, nextCol);
+            const amtA1 = window.XLSX.utils.encode_cell({ r: amtMaster.r, c: amtMaster.c });
+            axisAmountCell = {
+              sheetId,
+              r: amtMaster.r,
+              c: amtMaster.c,
+              a1: amtA1,
+              hasFormula: Boolean(ws[amtA1] && ws[amtA1].f)
+            };
+          }
+          break;
         }
 
-        if (!hasFormula && !seen.has(a1)) {
-          seen.add(a1);
+        // Tìm ô giá trị không chứa công thức đầu tiên nằm sau cột nhãn trên cùng hàng
+        for (let vc = startSearchCol; vc < refTableStartCol; vc++) {
+          const valMaster = findMergeMaster(r, vc);
+          if (valMaster.r !== r) continue;
+          const a1 = window.XLSX.utils.encode_cell({ r: valMaster.r, c: valMaster.c });
+          if (seen.has(a1)) continue;
+
+          const targetCell = ws[a1];
+          const hasFormula = Boolean(targetCell && targetCell.f);
+          if (hasFormula) continue;
+
+          const dropdownOpts = extractDropdownOptionsForCell(
+            wb,
+            ws,
+            a1,
+            valMaster.r,
+            valMaster.c
+          );
           const curVal = hf.getCellValue({ sheet: sheetId, row: valMaster.r, col: valMaster.c });
           const numFmt = (targetCell && targetCell.z) || '';
-          const isPercent = String(numFmt).includes('%');
-          const isNum = typeof curVal === 'number';
+          const fmtLow = String(numFmt).toLowerCase();
+
+          const isDateCell =
+            bind === 'ngaycoc' ||
+            ((/[dmy]/.test(fmtLow) && !fmtLow.includes('0') && !fmtLow.includes('#')) &&
+              typeof curVal === 'number' &&
+              curVal >= 35000 &&
+              curVal <= 65000);
+
+          // Nếu là dòng Đặt cọc nhưng ô này không phải ô ngày tháng (vd ô diễn giải text dài), bỏ qua để tìm đúng ô ngày E27
+          if (bind === 'ngaycoc' && !isDateCell && !rowHasStarMarker) continue;
+
+          // Nếu dòng có dấu * ở cột B, tránh nhận nhầm ô text giải thích dài ở cột giữa (như cột E diễn giải) là ô input
+          if (
+            rowHasStarMarker &&
+            !dropdownOpts.length &&
+            !isDateCell &&
+            typeof curVal === 'string' &&
+            curVal.length > 35
+          ) {
+            continue;
+          }
+
+          seen.add(a1);
+
+          const isPercent = fmtLow.includes('%');
+          const isArea =
+            bind === 'dientich' || (/diện\s*tích|\(m2\)|\(m²\)/.test(low) && !/đơn\s*giá/.test(low));
+          const isNum =
+            typeof curVal === 'number' ||
+            isArea ||
+            /giá|chiết\s*khấu|quà\s*tặng|số\s*tiền|ưu\s*đãi/.test(low);
+
+          let fieldType = 'text';
+          let fieldVal = curVal !== null && curVal !== undefined ? String(curVal).trim() : '';
+
+          if (dropdownOpts.length > 0) {
+            fieldType = 'dropdown';
+            if (!fieldVal && dropdownOpts.length > 0) {
+              fieldVal = '';
+            }
+          } else if (isDateCell) {
+            fieldType = 'date';
+            fieldVal =
+              typeof curVal === 'number'
+                ? excelSerialToIsoDate(curVal)
+                : String(curVal || '');
+          } else if (isPercent) {
+            fieldType = 'percent';
+            fieldVal = typeof curVal === 'number' ? Number((curVal * 100).toFixed(4)) : 0;
+          } else if (isArea) {
+            fieldType = 'area';
+            fieldVal = typeof curVal === 'number' ? curVal : 0;
+          } else if (isNum && bind !== 'macan' && bind !== 'loaican') {
+            fieldType = 'currency';
+            fieldVal = typeof curVal === 'number' ? curVal : 0;
+          }
 
           inputs.push({
             sheetId,
@@ -396,106 +649,128 @@
             c: valMaster.c,
             a1,
             bind,
-            label: rawTxt.replace(/\*+$/, '').trim(),
-            type: isPercent ? 'percent' : isNum ? 'currency' : 'text',
-            value: isPercent && isNum ? Number((curVal * 100).toFixed(4)) : curVal ?? ''
+            label: rawTxt.replace(/\*+$/g, '').trim(),
+            type: fieldType,
+            options: dropdownOpts,
+            value: fieldVal
           });
+          break;
         }
+        break;
       }
     }
 
     return { inputs, axisLabelCell, axisAmountCell };
   }
 
-  function applyInputsToHyperFormula(prefill = null) {
-    const { wb, hf, visibleSheets, inputs, axisRules, axisLabelCell, axisAmountCell } = currentState;
+  function writeSingleInputToHf(hf, inp) {
+    let writeVal = 0;
+    if (inp.type === 'percent') {
+      writeVal = (Number(inp.value) || 0) / 100;
+    } else if (inp.type === 'currency' || inp.type === 'area') {
+      // Luôn truyền số 0 thay vì "" khi ô số bỏ trống để không gây lỗi #VALUE! dây chuyền
+      writeVal = inp.value === '' || inp.value === null || inp.value === undefined ? 0 : Number(inp.value) || 0;
+    } else if (inp.type === 'date') {
+      const serial = isoDateToExcelSerial(inp.value);
+      writeVal = serial !== null ? serial : String(inp.value || '');
+    } else {
+      writeVal = String(inp.value || '').trim();
+    }
+
+    hf.setCellContents({ sheet: inp.sheetId, row: inp.r, col: inp.c }, [[writeVal]]);
+  }
+
+  function applyInputsToHyperFormula(prefill = null, editedField = null) {
+    const {
+      wb,
+      hf,
+      visibleSheets,
+      inputsBySheet,
+      axisRules,
+      axisCellsBySheet
+    } = currentState;
     if (!wb || !hf) return;
 
+    // 1. Áp dụng dữ liệu căn hộ từ bảng hàng (nếu mở từ nút "Tính giá") cho tất cả các tab
     if (prefill) {
-      inputs.forEach((inp) => {
-        if (inp.bind === 'macan' && prefill.unitCode) inp.value = prefill.unitCode;
-        if (inp.bind === 'loaican' && prefill.unitType) inp.value = prefill.unitType;
-        if (inp.bind === 'dientich' && prefill.area > 0) inp.value = prefill.area;
-        if (inp.bind === 'giaban' && prefill.price > 0) inp.value = prefill.price;
+      visibleSheets.forEach((sName) => {
+        const list = inputsBySheet[sName] || [];
+        list.forEach((inp) => {
+          if (inp.bind === 'macan' && prefill.unitCode) inp.value = prefill.unitCode;
+          if (inp.bind === 'loaican' && prefill.unitType) inp.value = prefill.unitType;
+          if (inp.bind === 'dientich' && prefill.area > 0) inp.value = prefill.area;
+          if (inp.bind === 'giaban' && prefill.price > 0) inp.value = prefill.price;
+        });
       });
     }
 
-    let currentUnitCode = '';
-    inputs.forEach((inp) => {
-      if (inp.bind === 'macan') currentUnitCode = String(inp.value || '').trim();
-      const writeVal =
-        inp.type === 'percent'
-          ? (Number(inp.value) || 0) / 100
-          : inp.type === 'currency'
-          ? Number(inp.value) || 0
-          : String(inp.value || '');
+    // 2. Đồng bộ giá trị vừa sửa trên tab hiện tại sang các tab phương án thanh toán khác
+    if (editedField) {
+      const normLabel = editedField.label.toLowerCase().replace(/\s+/g, ' ').trim();
+      visibleSheets.forEach((sName) => {
+        const list = inputsBySheet[sName] || [];
+        list.forEach((inp) => {
+          if (inp === editedField) return;
+          const sameBind = editedField.bind && inp.bind === editedField.bind;
+          const sameLabel =
+            normLabel &&
+            inp.label.toLowerCase().replace(/\s+/g, ' ').trim() === normLabel &&
+            inp.type === editedField.type;
+          if (sameBind || sameLabel) {
+            inp.value = editedField.value;
+          }
+        });
+      });
+    }
 
-      hf.setCellContents({ sheet: inp.sheetId, row: inp.r, col: inp.c }, [[writeVal]]);
-    });
+    // 3. Ghi toàn bộ giá trị input vào HyperFormula & cập nhật chiết khấu trục căn
+    visibleSheets.forEach((sName) => {
+      const list = inputsBySheet[sName] || [];
+      let sheetUnitCode = '';
 
-    if (axisRules && axisRules.length > 0 && (axisLabelCell || axisAmountCell)) {
-      const matched = matchAxisRule(axisRules, currentUnitCode);
-      if (matched) {
-        if (axisLabelCell) {
-          hf.setCellContents(
-            { sheet: axisLabelCell.sheetId, row: axisLabelCell.r, col: axisLabelCell.c },
-            [[matched.label]]
-          );
-        }
-        if (axisAmountCell && !axisAmountCell.hasFormula) {
-          hf.setCellContents(
-            { sheet: axisAmountCell.sheetId, row: axisAmountCell.r, col: axisAmountCell.c },
-            [[matched.amount]]
-          );
-        }
-      } else {
-        if (axisLabelCell) {
-          hf.setCellContents(
-            { sheet: axisLabelCell.sheetId, row: axisLabelCell.r, col: axisLabelCell.c },
-            [['Không áp dụng']]
-          );
-        }
-        if (axisAmountCell && !axisAmountCell.hasFormula) {
-          hf.setCellContents(
-            { sheet: axisAmountCell.sheetId, row: axisAmountCell.r, col: axisAmountCell.c },
-            [[0]]
-          );
+      list.forEach((inp) => {
+        if (inp.bind === 'macan') sheetUnitCode = String(inp.value || '').trim();
+        writeSingleInputToHf(hf, inp);
+      });
+
+      const axisMeta = axisCellsBySheet[sName];
+      if (axisRules && axisRules.length > 0 && axisMeta && (axisMeta.labelCell || axisMeta.amountCell)) {
+        const matched = matchAxisRule(axisRules, sheetUnitCode);
+        if (matched) {
+          if (axisMeta.labelCell) {
+            hf.setCellContents(
+              { sheet: axisMeta.labelCell.sheetId, row: axisMeta.labelCell.r, col: axisMeta.labelCell.c },
+              [[matched.label]]
+            );
+          }
+          if (axisMeta.amountCell && !axisMeta.amountCell.hasFormula) {
+            hf.setCellContents(
+              { sheet: axisMeta.amountCell.sheetId, row: axisMeta.amountCell.r, col: axisMeta.amountCell.c },
+              [[matched.amount]]
+            );
+          }
+        } else {
+          if (axisMeta.labelCell) {
+            hf.setCellContents(
+              { sheet: axisMeta.labelCell.sheetId, row: axisMeta.labelCell.r, col: axisMeta.labelCell.c },
+              [['Không áp dụng']]
+            );
+          }
+          if (axisMeta.amountCell && !axisMeta.amountCell.hasFormula) {
+            hf.setCellContents(
+              { sheet: axisMeta.amountCell.sheetId, row: axisMeta.amountCell.r, col: axisMeta.amountCell.c },
+              [[0]]
+            );
+          }
         }
       }
-    }
-
-    // Đồng bộ giá trị nhập sang các tab Phương án thanh toán khác
-    visibleSheets.slice(1).forEach((sName) => {
-      const subMeta = detectEditableInputs(wb, hf, sName);
-      subMeta.inputs.forEach((subInp) => {
-        const mainMatch = inputs.find((m) => m.bind && m.bind === subInp.bind);
-        if (mainMatch) {
-          const val =
-            mainMatch.type === 'percent'
-              ? (Number(mainMatch.value) || 0) / 100
-              : mainMatch.type === 'currency'
-              ? Number(mainMatch.value) || 0
-              : String(mainMatch.value || '');
-          hf.setCellContents({ sheet: subInp.sheetId, row: subInp.r, col: subInp.c }, [[val]]);
-        }
-      });
     });
   }
 
   // ========================================================================
-  // 6. ĐỊNH DẠNG SỐ / NGÀY THÁNG, CẮT CỘT THỪA & TÍNH ĐỘ RỘNG CỘT THÔNG MINH
+  // 7. ĐỊNH DẠNG SỐ / NGÀY THÁNG, CẮT CỘT THỪA & TÍNH ĐỘ RỘNG CỘT THÔNG MINH
   // ========================================================================
-  function excelSerialToDateStr(serial) {
-    const utcDays = Math.floor(serial - 25569);
-    const d = new Date(utcDays * 86400 * 1000);
-    if (isNaN(d.getTime())) return String(serial);
-    const dd = String(d.getUTCDate()).padStart(2, '0');
-    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
-    const yyyy = d.getUTCFullYear();
-    return `${dd}/${mm}/${yyyy}`;
-  }
-
-  function formatCellDisplay(val, numFmt, isDateCol = false) {
+  function formatCellDisplay(val, numFmt, isDateCol = false, isAreaRow = false) {
     if (val === null || val === undefined || val === '') return '';
     if (typeof val !== 'number' || isNaN(val)) {
       const s = String(val);
@@ -503,9 +778,18 @@
     }
 
     const fmt = String(numFmt || '').toLowerCase();
+
+    // Diện tích (m2 / m²): luôn định dạng số thập phân 2 chữ số, không dính ký tự ₫
+    if (isAreaRow) {
+      return val.toLocaleString('vi-VN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    }
+
     // Nhận diện định dạng ngày của Excel (ví dụ 46185 -> 12/06/2026)
     if (
-      (isDateCol || (/[dmy]/.test(fmt) && !fmt.includes('0'))) &&
+      (isDateCol || (/[dmy]/.test(fmt) && !fmt.includes('0') && !fmt.includes('#'))) &&
       val >= 35000 &&
       val <= 65000
     ) {
@@ -553,21 +837,22 @@
     const sheetId = hf.getSheetId(sheetName);
     const range = window.XLSX.utils.decode_range(ws['!ref']);
 
-    // 1. Xác định cột bắt đầu (loại bỏ cột trống A bên trái)
+    // 1. Xác định cột bắt đầu (loại bỏ cột trống A và cột dấu * B bên trái)
     let minCol = 0;
-    const rawMaxC = Math.min(range.e.c, 13);
-    const rawMaxR = Math.min(range.e.r, 75);
+    const rawMaxC = Math.min(range.e.c, 15);
+    const rawMaxR = Math.min(range.e.r, 85);
 
     while (minCol < rawMaxC) {
-      let hasData = false;
+      let hasRealContent = false;
       for (let r = 0; r <= rawMaxR; r++) {
         const v = hf.getCellValue({ sheet: sheetId, row: r, col: minCol });
-        if (v !== null && v !== undefined && String(v).trim() !== '') {
-          hasData = true;
+        const s = v !== null && v !== undefined ? String(v).trim() : '';
+        if (s !== '' && s !== '*' && s !== '(*)') {
+          hasRealContent = true;
           break;
         }
       }
-      if (hasData) break;
+      if (hasRealContent) break;
       minCol++;
     }
 
@@ -582,6 +867,7 @@
         }
       }
     }
+
     // Cắt cột số ngày phụ trợ nằm sau cột "Tiến độ thanh toán"
     for (let r = 0; r <= Math.min(rawMaxR, 45); r++) {
       for (let c = minCol; c <= maxCol; c++) {
@@ -597,6 +883,7 @@
         }
       }
     }
+
     while (maxCol > minCol) {
       let hasAny = false;
       for (let r = 0; r <= rawMaxR; r++) {
@@ -660,6 +947,16 @@
     const rows = [];
 
     for (let r = 0; r <= maxRow; r++) {
+      // Kiểm tra nhãn dòng để nhận diện dòng Diện tích (m2 / m²)
+      let rowLabelJoined = '';
+      for (let c = minCol; c <= maxCol; c++) {
+        const v = hf.getCellValue({ sheet: sheetId, row: r, col: c });
+        if (typeof v === 'string') rowLabelJoined += ' ' + v;
+      }
+      const lowRowLabel = rowLabelJoined.toLowerCase();
+      const isAreaRow =
+        (/diện\s*tích|\(m2\)|\(m²\)/.test(lowRowLabel) && !/đơn\s*giá/.test(lowRowLabel));
+
       const rowCells = [];
       const rowTexts = [];
       for (let c = minCol; c <= maxCol; c++) {
@@ -667,7 +964,7 @@
         const rawCell = ws[a1];
         const rawVal = hf.getCellValue({ sheet: sheetId, row: r, col: c });
         const isDate = dateCols.has(c);
-        const formatted = formatCellDisplay(rawVal, rawCell && rawCell.z, isDate);
+        const formatted = formatCellDisplay(rawVal, rawCell && rawCell.z, isDate, isAreaRow);
         const cleanVal = formatted.trim().startsWith('*') ? '' : formatted;
         const isBold =
           Boolean(rawCell && rawCell.s && rawCell.s.font && rawCell.s.font.bold) || r <= 2;
@@ -705,7 +1002,7 @@
       for (let r = 2; r < rows.length; r++) {
         if (skipSet.has(`${r}_${c}`)) continue;
         const m = merges.find((mg) => mg.r1 === r && mg.c1 === c);
-        if (m && m.colSpan > 1) continue; // Bỏ qua ô gộp nhiều cột khi đo cột đơn
+        if (m && m.colSpan > 1) continue;
 
         const cell = rows[r].cells[c];
         const txt = String(cell.val || '').trim();
@@ -737,7 +1034,7 @@
   }
 
   // ========================================================================
-  // 7. GIAO DIỆN MODAL PTG & CẬP NHẬT REALTIME
+  // 8. GIAO DIỆN MODAL PTG & CẬP NHẬT REALTIME
   // ========================================================================
   function ensureModal() {
     if (document.getElementById('avhPtgOverlay')) return;
@@ -787,7 +1084,7 @@
   }
 
   function renderActiveSheet() {
-    const { visibleSheets, activeTabIdx, inputs } = currentState;
+    const { visibleSheets, activeTabIdx, inputsBySheet } = currentState;
     const bar = document.getElementById('avhPtgTabsBar');
     const preview = document.getElementById('avhPtgSheetPreview');
 
@@ -810,6 +1107,7 @@
 
     const activeName = visibleSheets[activeTabIdx];
     const vm = buildSheetViewModel(activeName);
+    const activeInputs = inputsBySheet[activeName] || [];
 
     const mergeMasterMap = new Map();
     const skipCells = new Set();
@@ -826,9 +1124,7 @@
     });
 
     const editableMap = new Map();
-    if (activeTabIdx === 0) {
-      inputs.forEach((inp, idx) => editableMap.set(inp.a1, { field: inp, idx }));
-    }
+    activeInputs.forEach((inp, idx) => editableMap.set(inp.a1, { field: inp, idx }));
 
     const totalTableW = vm.colWidths.reduce((a, b) => a + b, 0);
     const colGroupHtml = `<colgroup>${vm.colWidths
@@ -860,24 +1156,67 @@
         const editEntry = editableMap.get(cell.a1);
         if (editEntry) {
           const f = editEntry.field;
-          const displayVal =
-            f.type === 'currency' && Number(f.value)
-              ? Number(f.value).toLocaleString('vi-VN')
-              : f.value ?? '';
-          html += `
-            <td${spanAttrs} class="avh-ps-editable-cell">
-              <div class="avh-ps-cell-editor-wrap">
-                <input
-                  data-edit-idx="${editEntry.idx}"
-                  type="${f.type === 'percent' ? 'number' : 'text'}"
-                  step="any"
-                  class="avh-ps-cell-input ${f.type !== 'text' ? 'is-num' : ''}"
-                  value="${String(displayVal).replace(/"/g, '&quot;')}"
-                />
-                ${f.type === 'percent' ? '<span class="avh-ps-cell-pct">%</span>' : ''}
-              </div>
-            </td>
-          `;
+          if (f.type === 'dropdown') {
+            const curStr = String(f.value || '').trim();
+            const optsHtml = [
+              `<option value="">— Chọn ưu đãi —</option>`,
+              ...f.options.map((opt) => {
+                const escaped = opt.replace(/"/g, '&quot;');
+                const selected = opt === curStr ? ' selected' : '';
+                return `<option value="${escaped}"${selected}>${opt}</option>`;
+              })
+            ].join('');
+            html += `
+              <td${spanAttrs} class="avh-ps-editable-cell">
+                <div class="avh-ps-cell-editor-wrap">
+                  <select data-edit-idx="${editEntry.idx}" class="avh-ps-cell-select">
+                    ${optsHtml}
+                  </select>
+                </div>
+              </td>
+            `;
+          } else if (f.type === 'date') {
+            html += `
+              <td${spanAttrs} class="avh-ps-editable-cell">
+                <div class="avh-ps-cell-editor-wrap">
+                  <input
+                    data-edit-idx="${editEntry.idx}"
+                    type="date"
+                    class="avh-ps-cell-input"
+                    value="${String(f.value || '').replace(/"/g, '&quot;')}"
+                  />
+                </div>
+              </td>
+            `;
+          } else {
+            const displayVal =
+              f.type === 'currency' && Number(f.value)
+                ? Number(f.value).toLocaleString('vi-VN')
+                : f.type === 'area' && Number(f.value)
+                ? Number(f.value).toLocaleString('vi-VN', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2
+                  })
+                : f.value ?? '';
+            const inputType = f.type === 'percent' || f.type === 'area' ? 'number' : 'text';
+            const isNumCls = f.type !== 'text' ? 'is-num' : '';
+
+            html += `
+              <td${spanAttrs} class="avh-ps-editable-cell">
+                <div class="avh-ps-cell-editor-wrap">
+                  <input
+                    data-edit-idx="${editEntry.idx}"
+                    type="${inputType}"
+                    step="any"
+                    placeholder="${f.type === 'currency' ? '0' : ''}"
+                    class="avh-ps-cell-input ${isNumCls}"
+                    value="${String(displayVal).replace(/"/g, '&quot;')}"
+                  />
+                  ${f.type === 'percent' ? '<span class="avh-ps-cell-pct">%</span>' : ''}
+                </div>
+              </td>
+            `;
+          }
         } else {
           const clsList = [];
           if (cell.isNum) clsList.push('is-num-cell');
@@ -894,23 +1233,39 @@
 
     preview.innerHTML = html;
 
-    preview.querySelectorAll('input[data-edit-idx]').forEach((inp) => {
+    // Lắng nghe thay đổi dropdown (<select>) và ngày tháng (<input type="date">)
+    preview.querySelectorAll('select[data-edit-idx], input[type="date"][data-edit-idx]').forEach((el) => {
+      el.addEventListener('change', (e) => {
+        const idx = parseInt(e.target.dataset.editIdx, 10);
+        const field = activeInputs[idx];
+        if (!field) return;
+
+        field.value = e.target.value;
+        applyInputsToHyperFormula(null, field);
+        renderActiveSheet();
+      });
+    });
+
+    // Lắng nghe thay đổi ô nhập chữ / số / tiền tệ / %
+    preview.querySelectorAll('input[data-edit-idx]:not([type="date"])').forEach((inp) => {
       inp.addEventListener('input', (e) => {
         const idx = parseInt(e.target.dataset.editIdx, 10);
-        const field = currentState.inputs[idx];
+        const field = activeInputs[idx];
         if (!field) return;
 
         if (field.type === 'currency') {
           const num = parseCurrencyString(e.target.value);
           field.value = num;
           e.target.value = num ? num.toLocaleString('vi-VN') : '';
+        } else if (field.type === 'area') {
+          field.value = parseFloat(e.target.value) || 0;
         } else if (field.type === 'percent') {
           field.value = parseFloat(e.target.value) || 0;
         } else {
           field.value = e.target.value;
         }
 
-        applyInputsToHyperFormula(null);
+        applyInputsToHyperFormula(null, field);
         renderActiveSheet();
 
         const nextInp = preview.querySelector(`input[data-edit-idx="${idx}"]`);
@@ -925,7 +1280,7 @@
   }
 
   // ========================================================================
-  // 8. XUẤT ẢNH PNG 3X RETINA ĐỒNG NHẤT 100% VỚI GIAO DIỆN WEB (KHÔNG KHOẢNG THỪA)
+  // 9. XUẤT ẢNH PNG 3X RETINA ĐỒNG NHẤT 100% VỚI GIAO DIỆN WEB (KHÔNG KHOẢNG THỪA)
   // ========================================================================
   function wrapCanvasText(ctx, text, maxWidth) {
     const words = String(text || '').split(/\s+/);
@@ -1033,7 +1388,7 @@
           .slice(cIdx, cIdx + (m ? m.colSpan : 1))
           .reduce((a, b) => a + b, 0);
         const cell = rowObj.cells[cIdx];
-        if (cell.isNum) continue; // Số liệu luôn 1 dòng gọn gàng
+        if (cell.isNum) continue;
 
         mCtx.font = `${cell.bold ? '700' : '400'} 12px Manrope, Arial, sans-serif`;
         const lines = wrapCanvasText(mCtx, cell.val, Math.max(36, spanW - 14));
@@ -1127,7 +1482,7 @@
   }
 
   // ========================================================================
-  // 9. MỞ PTG & GẮN NÚT VÀO BẢNG HÀNG
+  // 10. MỞ PTG & GẮN NÚT VÀO BẢNG HÀNG
   // ========================================================================
   window.openProjectPricingSheet = async (prefill = null) => {
     ensureModal();
@@ -1142,8 +1497,17 @@
 
     try {
       const pack = await loadProjectWorkbook(slug);
-      const firstSheetName = pack.visibleSheets[0];
-      const meta = detectEditableInputs(pack.wb, pack.hf, firstSheetName);
+      const inputsBySheet = {};
+      const axisCellsBySheet = {};
+
+      pack.visibleSheets.forEach((sName) => {
+        const meta = detectEditableInputs(pack.wb, pack.hf, sName);
+        inputsBySheet[sName] = meta.inputs;
+        axisCellsBySheet[sName] = {
+          labelCell: meta.axisLabelCell,
+          amountCell: meta.axisAmountCell
+        };
+      });
 
       currentState = {
         slug,
@@ -1153,13 +1517,12 @@
         sheetNames: pack.wb.SheetNames,
         visibleSheets: pack.visibleSheets,
         activeTabIdx: 0,
-        inputs: meta.inputs,
+        inputsBySheet,
         axisRules: pack.axisRules,
-        axisLabelCell: meta.axisLabelCell,
-        axisAmountCell: meta.axisAmountCell
+        axisCellsBySheet
       };
 
-      applyInputsToHyperFormula(prefill);
+      applyInputsToHyperFormula(prefill, null);
       renderActiveSheet();
       if (window.lucide) window.lucide.createIcons();
     } catch (err) {
