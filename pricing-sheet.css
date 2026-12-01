@@ -321,7 +321,7 @@ body.dark-mode .avh-header-floating {
   font-weight: 800;
 }
 
-/* Ô nhập liệu viền xanh */
+/* Ô nhập liệu & Dropdown viền xanh */
 .avh-ps-editable-cell {
   padding: 3px 5px !important;
   background: #f0fdf4 !important;
@@ -333,7 +333,8 @@ body.dark-mode .avh-header-floating {
   align-items: center;
 }
 
-.avh-ps-cell-input {
+.avh-ps-cell-input,
+.avh-ps-cell-select {
   width: 100%;
   height: 27px;
   padding: 0 8px;
@@ -347,7 +348,14 @@ body.dark-mode .avh-header-floating {
   outline: none;
 }
 
-.avh-ps-cell-input:focus {
+.avh-ps-cell-select {
+  padding-right: 22px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.avh-ps-cell-input:focus,
+.avh-ps-cell-select:focus {
   border-color: #047857;
   box-shadow: 0 0 0 2.5px rgba(16, 185, 129, 0.22);
 }
@@ -355,6 +363,12 @@ body.dark-mode .avh-header-floating {
 .avh-ps-cell-input.is-num {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.avh-ps-cell-input[type="date"] {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  padding: 0 5px;
 }
 
 .avh-ps-cell-pct {
@@ -432,9 +446,12 @@ body.dark-mode .avh-header-floating {
     padding: 2px 5px !important;
   }
 
-  .avh-ps-cell-input {
+  .avh-ps-cell-input,
+  .avh-ps-cell-select {
     border: none !important;
     background: transparent !important;
+    appearance: none !important;
+    -webkit-appearance: none !important;
     height: auto !important;
     padding: 0 !important;
     font-size: 9.5px !important;
