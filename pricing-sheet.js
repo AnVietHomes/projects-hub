@@ -1,14 +1,45 @@
 /* ==========================================================================
-   AN VIỆT HOMES - ZERO-HARDCODE PTG CLIENT (DRIVEN BY BACKEND COLS O & P)
+   AN VIỆT HOMES - ZERO-HARDCODE PTG CLIENT (AUTO-DETECT BACKEND URL)
    ========================================================================== */
 (() => {
   'use strict';
 
-  // Dán URL Google Apps Script Web App hiện tại của bạn vào đây:
-  const BACKEND_SCRIPT_URL = window.APPS_SCRIPT_URL || 'DÁN_URL_WEB_APP_APPS_SCRIPT_CỦA_BẠN_VÀO_ĐÂY';
+  // Tự động lấy URL Apps Script từ biến toàn cục hoặc từ request mà app.min.js đã gọi
+  async function resolveBackendUrl() {
+    if (window.APPS_SCRIPT_URL && window.APPS_SCRIPT_URL.startsWith('http')) {
+      return window.APPS_SCRIPT_URL;
+    }
+
+    // 1. Dò trong lịch sử tải tài nguyên của trình duyệt (request do app.min.js gọi)
+    const perfEntries = performance.getEntriesByType('resource') || [];
+    for (let i = perfEntries.length - 1; i >= 0; i--) {
+      const name = perfEntries[i].name || '';
+      if (name.includes('script.google.com/macros/s/') && name.includes('/exec')) {
+        const cleanUrl = name.split('?')[0];
+        window.APPS_SCRIPT_URL = cleanUrl;
+        return cleanUrl;
+      }
+    }
+
+    // 2. Fallback: Trích xuất trực tiếp link /exec từ file app.min.js
+    try {
+      const appScriptEl = Array.from(document.scripts).find((s) => (s.src || '').includes('app.min'));
+      if (appScriptEl && appScriptEl.src) {
+        const jsText = await (await fetch(appScriptEl.src)).text();
+        const match = jsText.match(/https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec/);
+        if (match) {
+          window.APPS_SCRIPT_URL = match[0];
+          return match[0];
+        }
+      }
+    } catch (e) {}
+
+    return '';
+  }
 
   let currentState = {
     slug: '',
+    backendUrl: '',
     config: null,
     activeTabIdx: 0,
     calculatedTabs: null,
@@ -64,10 +95,10 @@
         <div class="avh-ps-head">
           <div class="avh-ps-head-left">
             <span class="avh-ps-badge">PHIẾU TÍNH GIÁ</span>
-            <h2 class="avh-ps-title" id="avhPtgTitle">Đang tải...</h2>
+            <h2 class="avh-ps-title" id="avhPtgTitle">Đang nạp cấu hình PTG...</h2>
           </div>
           <div class="avh-ps-head-actions">
-            <a id="avhPtgOpenSheetLink" href="#" target="_blank" rel="noopener" class="btn-glass" style="text-decoration:none;">
+            <a id="avhPtgOpenSheetLink" href="#" target="_blank" rel="noopener" class="btn-glass" style="display:none;text-decoration:none;">
               <i data-lucide="external-link" style="width:14px;height:14px;"></i>
               <span>Mở file gốc</span>
             </a>
@@ -78,7 +109,6 @@
         </div>
 
         <div class="avh-ps-body">
-          <!-- Cột trái: Các ô nhập từ Cột P + dấu * -->
           <div class="avh-ps-card avh-ps-left-col">
             <div class="avh-ps-sec-head">
               <div class="avh-ps-sec-title">
@@ -90,7 +120,6 @@
 
             <div class="avh-ps-cell-list" id="avhPtgInputsBox"></div>
 
-            <!-- Bảng chiết khấu trục căn (tự bật khi Cột P có từ khóa "truc") -->
             <div class="avh-ps-axis-box" id="avhPtgAxisBox" style="display:none;">
               <div class="avh-ps-axis-header">
                 <span style="font-size:12px;font-weight:800;color:var(--accent-blue);">Chiết khấu theo trục căn</span>
@@ -115,7 +144,6 @@
             </button>
           </div>
 
-          <!-- Cột phải: Hiển thị các Tab đã tự nhảy số từ Google Sheets -->
           <div class="avh-ps-card">
             <div class="avh-ps-tabs-bar" id="avhPtgTabsBar"></div>
             <div id="avhPtgSheetPreview" style="overflow:auto;max-height:66vh;border-radius:12px;border:1px solid var(--glass-border-subtle);"></div>
@@ -145,6 +173,10 @@
       updateAxisUI();
       document.getElementById('avhAxisPctInput').focus();
     });
+    document.getElementById('avhAxisCodeInput').addEventListener('input', (e) => {
+      currentState.detectedAxis = e.target.value.trim().toUpperCase();
+      updateAxisUI();
+    });
     document.getElementById('avhAxisPctInput').addEventListener('input', (e) => {
       if (currentState.axisMode === 'manual') {
         currentState.axisPct = parseFloat(e.target.value) || 0;
@@ -170,7 +202,11 @@
       currentState.axisPct = cfg.axisMap?.[currentState.detectedAxis] ?? 0;
     }
     pctEl.value = currentState.axisPct;
-    document.getElementById('avhAxisCodeInput').value = currentState.detectedAxis;
+
+    const codeEl = document.getElementById('avhAxisCodeInput');
+    if (document.activeElement !== codeEl) {
+      codeEl.value = currentState.detectedAxis;
+    }
 
     const chipsEl = document.getElementById('avhAxisChips');
     chipsEl.innerHTML = Object.entries(cfg.axisMap || {}).map(([ax, pct]) => `
@@ -191,6 +227,14 @@
   function renderInputs() {
     const box = document.getElementById('avhPtgInputsBox');
     const inputs = currentState.config?.inputs || [];
+
+    if (inputs.length === 0) {
+      box.innerHTML = `<div style="font-size:12.5px;color:var(--text-secondary);">
+        Chưa khai báo tọa độ ô ở cột <strong>Cấu hình ô PTG</strong> (hoặc chưa có mục đánh dấu <code>*</code> trên Tab 1).
+      </div>`;
+      updateAxisUI();
+      return;
+    }
 
     box.innerHTML = inputs.map((item, idx) => {
       const isNum = item.type === 'currency' || item.type === 'percent';
@@ -263,12 +307,11 @@
     const activeTab = currentState.calculatedTabs?.[currentState.activeTabIdx];
     if (!activeTab || !activeTab.rows?.length) {
       preview.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-secondary);font-size:13px;">
-        Kiểm tra thông tin ở cột bên trái rồi bấm <strong>"Tính giá & Đồng bộ tất cả các Tab"</strong>.
+        Nhập thông tin ở cột bên trái rồi bấm <strong>"Tính giá & Đồng bộ tất cả các Tab"</strong>.
       </div>`;
       return;
     }
 
-    // Render bảng kết quả thực tế từ Google Sheets (bỏ qua các dòng trống hoàn toàn)
     const nonEmptyRows = activeTab.rows.filter((r) => r.some((cell) => String(cell || '').trim() !== ''));
     preview.innerHTML = `
       <table class="avh-ps-sched-table">
@@ -288,6 +331,7 @@
   }
 
   async function runBackendCalculation() {
+    if (!currentState.backendUrl) return;
     const btn = document.getElementById('avhPtgRunCalcBtn');
     const origHtml = btn.innerHTML;
     btn.disabled = true;
@@ -299,8 +343,9 @@
         cellsPayload[item.cell] = { type: item.type, value: item.value };
       });
 
-      const res = await fetch(BACKEND_SCRIPT_URL, {
+      const res = await fetch(currentState.backendUrl, {
         method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
           action: 'calculatePtg',
           slug: currentState.slug,
@@ -314,10 +359,12 @@
         currentState.calculatedTabs = data.tabs;
         renderTabsAndPreview();
       } else {
-        alert(data.error || 'Lỗi tính giá.');
+        document.getElementById('avhPtgSheetPreview').innerHTML =
+          `<div style="padding:18px;color:#ef4444;font-weight:700;">${data.error || 'Lỗi tính giá.'}</div>`;
       }
     } catch (err) {
-      alert('Không kết nối được backend Apps Script.');
+      document.getElementById('avhPtgSheetPreview').innerHTML =
+        `<div style="padding:18px;color:#ef4444;font-weight:700;">Lỗi kết nối Apps Script: ${err.message}</div>`;
     } finally {
       btn.disabled = false;
       btn.innerHTML = origHtml;
@@ -332,46 +379,73 @@
     currentState.activeTabIdx = 0;
     currentState.calculatedTabs = null;
 
-    document.getElementById('avhPtgTitle').textContent = 'Đang nạp cấu hình PTG...';
+    const titleEl = document.getElementById('avhPtgTitle');
+    const openLinkEl = document.getElementById('avhPtgOpenSheetLink');
+    const previewEl = document.getElementById('avhPtgSheetPreview');
+
+    titleEl.textContent = 'Đang nạp cấu hình PTG...';
+    openLinkEl.style.display = 'none';
+    openLinkEl.href = '#';
+    document.getElementById('avhPtgInputsBox').innerHTML = '';
+    previewEl.innerHTML = '';
+
     document.getElementById('avhPtgOverlay').classList.add('open');
     document.body.style.overflow = 'hidden';
 
-    const res = await fetch(`${BACKEND_SCRIPT_URL}?action=getPtgConfig&slug=${encodeURIComponent(slug)}`);
-    const cfg = await res.json();
-    if (!cfg.ok) {
-      document.getElementById('avhPtgTitle').textContent = cfg.error || 'Chưa cấu hình PTG';
-      return;
-    }
+    try {
+      const backendUrl = await resolveBackendUrl();
+      if (!backendUrl) {
+        throw new Error('Không tìm thấy URL Google Apps Script của hệ thống.');
+      }
+      currentState.backendUrl = backendUrl;
 
-    currentState.config = cfg;
-    document.getElementById('avhPtgTitle').textContent = cfg.projectName;
-    document.getElementById('avhPtgOpenSheetLink').href = cfg.ptgUrl;
+      const res = await fetch(`${backendUrl}?action=getPtgConfig&slug=${encodeURIComponent(slug)}&_t=${Date.now()}`);
+      const cfg = await res.json();
 
-    // Tự động điền dữ liệu nếu bấm nút "Tính giá" từ dòng Bảng hàng
-    if (prefill) {
-      cfg.inputs.forEach((f) => {
-        if (f.bind === 'macan' && prefill.unitCode) f.value = prefill.unitCode;
-        if (f.bind === 'phankhu' && prefill.zone) f.value = prefill.zone;
-        if (f.bind === 'tang' && prefill.floor) f.value = prefill.floor;
-        if (f.bind === 'loaican' && prefill.unitType) f.value = prefill.unitType;
-        if (f.bind === 'dientich' && prefill.area > 0) f.value = prefill.area;
-        if (f.bind === 'huong' && prefill.direction) f.value = prefill.direction;
-        if (f.bind === 'giaban' && prefill.price > 0) f.value = prefill.price;
-      });
-    }
+      if (!cfg.ok) {
+        titleEl.textContent = 'Chưa nạp được Phiếu tính giá';
+        previewEl.innerHTML = `<div style="padding:20px;color:#ef4444;font-weight:700;font-size:13px;">${cfg.error || 'Không có dữ liệu PTG cho dự án này.'}</div>`;
+        return;
+      }
 
-    const unitField = cfg.inputs.find((f) => f.bind === 'macan');
-    if (cfg.hasAxisTable && unitField) {
-      currentState.detectedAxis = extractAxis(unitField.value, cfg.axisMap);
-    }
+      currentState.config = cfg;
+      titleEl.textContent = cfg.projectName || slug.toUpperCase();
 
-    renderInputs();
-    renderTabsAndPreview();
-    if (window.lucide) window.lucide.createIcons();
+      if (cfg.ptgUrl) {
+        openLinkEl.href = cfg.ptgUrl;
+        openLinkEl.style.display = 'inline-flex';
+      }
 
-    // Nếu bấm từ Bảng hàng có sẵn đủ thông tin căn -> tự động chạy tính luôn
-    if (prefill) {
-      runBackendCalculation();
+      if (prefill) {
+        cfg.inputs.forEach((f) => {
+          if (f.bind === 'macan' && prefill.unitCode) f.value = prefill.unitCode;
+          if (f.bind === 'phankhu' && prefill.zone) f.value = prefill.zone;
+          if (f.bind === 'tang' && prefill.floor) f.value = prefill.floor;
+          if (f.bind === 'loaican' && prefill.unitType) f.value = prefill.unitType;
+          if (f.bind === 'dientich' && prefill.area > 0) f.value = prefill.area;
+          if (f.bind === 'huong' && prefill.direction) f.value = prefill.direction;
+          if (f.bind === 'giaban' && prefill.price > 0) f.value = prefill.price;
+        });
+      }
+
+      const unitField = cfg.inputs.find((f) => f.bind === 'macan');
+      if (cfg.hasAxisTable && unitField) {
+        currentState.detectedAxis = extractAxis(unitField.value, cfg.axisMap);
+      }
+
+      renderInputs();
+      renderTabsAndPreview();
+      if (window.lucide) window.lucide.createIcons();
+
+      if (prefill) {
+        runBackendCalculation();
+      }
+    } catch (err) {
+      titleEl.textContent = 'Lỗi kết nối dữ liệu PTG';
+      previewEl.innerHTML = `<div style="padding:20px;color:#ef4444;font-weight:700;font-size:13px;">
+        Chi tiết lỗi: ${err.message}<br/>
+        <span style="font-weight:500;color:var(--text-secondary);">Hãy kiểm tra lại: (1) Đã chọn "Phiên bản mới (New version)" khi Deploy Apps Script chưa; (2) File PTG ở cột O đã được chuyển sang định dạng Google Trang tính và mở quyền Xem chưa.</span>
+      </div>`;
     }
   };
 
@@ -380,7 +454,7 @@
     document.body.style.overflow = '';
   }
 
-let injectScheduled = false;
+  let injectScheduled = false;
 
   function injectButtons() {
     injectScheduled = false;
@@ -433,7 +507,6 @@ let injectScheduled = false;
       hasNewElements = true;
     });
 
-    // Chỉ render icon khi thực sự vừa gắn thêm nút mới (tránh lặp vô hạn)
     if (hasNewElements && window.lucide) {
       window.lucide.createIcons();
     }
