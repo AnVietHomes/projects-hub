@@ -476,7 +476,7 @@
 
   function detectEditableInputs(wb, hf, sheetName) {
     const ws = wb.Sheets[sheetName];
-    if (!ws || !ws['!ref']) return { inputs: [], axisLabelCell: null, axisAmountCell: null };
+    if (!ws || !ws['!ref']) return { inputs: [], axisLabelCell: null, axisAmountCell: null, primaryValueCol: null };
 
     const sheetId = hf.getSheetId(sheetName);
     const range = window.XLSX.utils.decode_range(ws['!ref']);
@@ -501,6 +501,39 @@
       }
     }
 
+    // Xác định dòng bắt đầu bảng "CÁC ĐỢT THANH TOÁN" và cột giá trị chính (cột G / F / I / D)
+    let scheduleStartRow = maxR + 1;
+    const valColVotes = new Map();
+    for (let r = 0; r <= maxR; r++) {
+      let rowText = '';
+      for (let c = 0; c < refTableStartCol; c++) {
+        const cell = ws[window.XLSX.utils.encode_cell({ r, c })];
+        const v = cell ? String(cell.v || '').trim() : '';
+        if (v) rowText += ' ' + v.toLowerCase();
+      }
+      if (/các\s*đợt\s*thanh\s*toán|tiến\s*độ\s*thanh\s*toán\s*dự\s*kiến/.test(rowText)) {
+        scheduleStartRow = r;
+        break;
+      }
+      if (r >= 3) {
+        for (let c = 2; c < refTableStartCol; c++) {
+          const cell = ws[window.XLSX.utils.encode_cell({ r, c })];
+          if (cell && (cell.f || typeof cell.v === 'number')) {
+            valColVotes.set(c, (valColVotes.get(c) || 0) + 1);
+          }
+        }
+      }
+    }
+
+    let primaryValueCol = null;
+    let bestVote = 0;
+    valColVotes.forEach((cnt, colIdx) => {
+      if (cnt > bestVote || (cnt === bestVote && colIdx > primaryValueCol)) {
+        bestVote = cnt;
+        primaryValueCol = colIdx;
+      }
+    });
+
     const inputs = [];
     const seen = new Set();
     let axisLabelCell = null;
@@ -509,7 +542,7 @@
     const classifyBind = (lowTxt) => {
       if (/mã\s*căn/.test(lowTxt)) return 'macan';
       if (/diện\s*tích/.test(lowTxt)) return 'dientich';
-      if (/loại\s*căn/.test(lowTxt)) return 'loaican';
+      if (/loại\s*căn|loại\s*hình\s*căn/.test(lowTxt)) return 'loaican';
       if (/giá\s*trị\s*căn\s*hộ.*vat|giá\s*niêm\s*yết/.test(lowTxt)) return 'giaban';
       if (/chiết\s*khấu\s*dành\s*cho\s*căn/.test(lowTxt)) return 'cktruc';
       if (/ngày\s*đặt\s*cọc|đặt\s*cọc/.test(lowTxt)) return 'ngaycoc';
@@ -517,7 +550,6 @@
     };
 
     for (let r = 0; r <= maxR; r++) {
-      // Kiểm tra xem cột A hoặc cột B có đánh dấu * cho cả dòng không (mẫu Aria, Prima Bay, Radisson)
       let rowHasStarMarker = false;
       for (let mc = 0; mc <= 1; mc++) {
         const markCell = ws[window.XLSX.utils.encode_cell({ r, c: mc })];
@@ -537,9 +569,7 @@
         const bind = classifyBind(low);
         const isLabelStar = rawTxt.includes('*');
 
-        // Chỉ xét các dòng có dấu * ở cột B, dấu * trong nhãn, hoặc khớp từ khóa trường nhập liệu
         if (!rowHasStarMarker && !isLabelStar && !bind) continue;
-        // Bỏ qua các ô text dài giải thích ở cột diễn giải nếu không phải nhãn trường
         if (c >= 4 && !isLabelStar && bind !== 'ngaycoc') continue;
 
         const m = findMergeMaster(r, c);
@@ -550,7 +580,7 @@
           const valMaster = findMergeMaster(r, startSearchCol);
           const a1 = window.XLSX.utils.encode_cell({ r: valMaster.r, c: valMaster.c });
           axisLabelCell = { sheetId, r: valMaster.r, c: valMaster.c, a1 };
-          const nextCol = valMaster.c + valMaster.colSpan;
+          const nextCol = primaryValueCol !== null && primaryValueCol > valMaster.c ? primaryValueCol : valMaster.c + valMaster.colSpan;
           if (nextCol < refTableStartCol) {
             const amtMaster = findMergeMaster(r, nextCol);
             const amtA1 = window.XLSX.utils.encode_cell({ r: amtMaster.r, c: amtMaster.c });
@@ -565,8 +595,17 @@
           break;
         }
 
-        // Tìm ô giá trị không chứa công thức đầu tiên nằm sau cột nhãn trên cùng hàng
+        // Xây dựng thứ tự cột ứng viên: nếu nằm ở phần trên bảng thanh toán và có primaryValueCol,
+        // luôn ưu tiên cột giá trị chính (cột G/F/I/D) để tránh bắt nhầm vào ô trống chưa merge ở giữa!
+        const candidateCols = [];
+        if (r < scheduleStartRow && primaryValueCol !== null && primaryValueCol >= startSearchCol && primaryValueCol < refTableStartCol) {
+          candidateCols.push(primaryValueCol);
+        }
         for (let vc = startSearchCol; vc < refTableStartCol; vc++) {
+          if (!candidateCols.includes(vc)) candidateCols.push(vc);
+        }
+
+        for (const vc of candidateCols) {
           const valMaster = findMergeMaster(r, vc);
           if (valMaster.r !== r) continue;
           const a1 = window.XLSX.utils.encode_cell({ r: valMaster.r, c: valMaster.c });
@@ -594,10 +633,8 @@
               curVal >= 35000 &&
               curVal <= 65000);
 
-          // Nếu là dòng Đặt cọc nhưng ô này không phải ô ngày tháng (vd ô diễn giải text dài), bỏ qua để tìm đúng ô ngày E27
           if (bind === 'ngaycoc' && !isDateCell && !rowHasStarMarker) continue;
 
-          // Nếu dòng có dấu * ở cột B, tránh nhận nhầm ô text giải thích dài ở cột giữa (như cột E diễn giải) là ô input
           if (
             rowHasStarMarker &&
             !dropdownOpts.length &&
@@ -660,7 +697,86 @@
       }
     }
 
-    return { inputs, axisLabelCell, axisAmountCell };
+    return { inputs, axisLabelCell, axisAmountCell, primaryValueCol };
+  }
+
+  // Tự động vá công thức chiết khấu trên HyperFormula nếu file Excel gốc bỏ sót ô ưu đãi (vd G11, G13 trong Aria Bay)
+  function patchDiscountFormulasIfNeeded(wb, hf, sheetName, inputs) {
+    const ws = wb.Sheets[sheetName];
+    if (!ws || !ws['!ref']) return;
+    const sheetId = hf.getSheetId(sheetName);
+    const range = window.XLSX.utils.decode_range(ws['!ref']);
+    const maxR = Math.min(range.e.r, 35);
+
+    let discountHeaderRow = -1;
+    let discountTotalCell = null;
+    let afterDiscountRow = -1;
+
+    for (let r = 0; r <= maxR; r++) {
+      let rowLbl = '';
+      for (let c = 0; c <= 4; c++) {
+        const cell = ws[window.XLSX.utils.encode_cell({ r, c })];
+        if (cell && cell.v !== undefined) rowLbl += ' ' + String(cell.v).toLowerCase();
+      }
+      if (/chiết\s*khấu,\s*khuyến\s*mại|tổng\s*giá\s*trị\s*chiết\s*khấu/.test(rowLbl) && discountHeaderRow === -1) {
+        discountHeaderRow = r;
+        for (let c = 3; c <= 10; c++) {
+          const cell = ws[window.XLSX.utils.encode_cell({ r, c })];
+          if (cell && cell.f) {
+            discountTotalCell = { r, c, a1: window.XLSX.utils.encode_cell({ r, c }), f: String(cell.f) };
+            break;
+          }
+        }
+      } else if (discountHeaderRow !== -1 && /giá\s*trị\s*căn\s*hộ\s*sau\s*ck/.test(rowLbl)) {
+        afterDiscountRow = r;
+        break;
+      }
+    }
+
+    if (discountHeaderRow === -1 || !discountTotalCell || afterDiscountRow === -1) return;
+
+    // Tìm các ô input tiền tệ (hoặc ô link cross-sheet) nằm trong khối Chiết khấu & Khuyến mại
+    const extraRefs = [];
+    for (let r = discountHeaderRow + 1; r < afterDiscountRow; r++) {
+      const c = discountTotalCell.c;
+      const a1 = window.XLSX.utils.encode_cell({ r, c });
+      const rawCell = ws[a1];
+      const isEditableInput = inputs.some((inp) => inp.r === r && inp.c === c && inp.type === 'currency');
+      const isCrossSheetRef = rawCell && rawCell.f && String(rawCell.f).includes('!');
+      if (!isEditableInput && !isCrossSheetRef) continue;
+
+      const refRe = new RegExp(`\$?${a1}\b`, 'i');
+      if (!refRe.test(discountTotalCell.f)) {
+        extraRefs.push(a1);
+      }
+    }
+
+    if (!extraRefs.length) return;
+
+    // 1. Cộng thêm các ô ưu đãi bị sót vào ô tổng Chiết Khấu, Khuyến mại (vd G10 = G14+G18+G12+G16 + G11 + G13)
+    const patchedTotal = '=' + discountTotalCell.f.replace(/^=/, '') + '+' + extraRefs.join('+');
+    hf.setCellContents({ sheet: sheetId, row: discountTotalCell.r, col: discountTotalCell.c }, [[patchedTotal]]);
+
+    // 2. Trừ thêm các ô ưu đãi bị sót vào các dòng tính chiết khấu % nối tiếp bên dưới (vd G16, G18)
+    for (let r = discountHeaderRow + 1; r < afterDiscountRow; r++) {
+      const c = discountTotalCell.c;
+      const rawCell = ws[window.XLSX.utils.encode_cell({ r, c })];
+      if (!rawCell || !rawCell.f) continue;
+      let fStr = String(rawCell.f);
+      if (!/ROUND\s*\(/i.test(fStr)) continue;
+
+      const missingInRow = extraRefs.filter((refA1) => !new RegExp(`\$?${refA1}\b`, 'i').test(fStr));
+      if (!missingInRow.length) continue;
+
+      // Chèn -G11-G13 ngay sau ô giá trị trước VAT (vd G9-G12-G14 -> G9-G11-G13-G12-G14)
+      const patchedRowFormula = fStr.replace(
+        /(\(\s*\$?[A-Z]+\d+)/i,
+        `$1-${missingInRow.join('-')}`
+      );
+      if (patchedRowFormula !== fStr) {
+        hf.setCellContents({ sheet: sheetId, row: r, col: c }, [['=' + patchedRowFormula.replace(/^=/, '')]]);
+      }
+    }
   }
 
   function writeSingleInputToHf(hf, inp) {
@@ -668,7 +784,6 @@
     if (inp.type === 'percent') {
       writeVal = (Number(inp.value) || 0) / 100;
     } else if (inp.type === 'currency' || inp.type === 'area') {
-      // Luôn truyền số 0 thay vì "" khi ô số bỏ trống để không gây lỗi #VALUE! dây chuyền
       writeVal = inp.value === '' || inp.value === null || inp.value === undefined ? 0 : Number(inp.value) || 0;
     } else if (inp.type === 'date') {
       const serial = isoDateToExcelSerial(inp.value);
@@ -716,7 +831,13 @@
             normLabel &&
             inp.label.toLowerCase().replace(/\s+/g, ' ').trim() === normLabel &&
             inp.type === editedField.type;
-          if (sameBind || sameLabel) {
+          const sameRowCurrency =
+            editedField.type === 'currency' &&
+            inp.type === 'currency' &&
+            inp.r === editedField.r &&
+            inp.r >= 10 &&
+            inp.r <= 14;
+          if (sameBind || sameLabel || sameRowCurrency) {
             inp.value = editedField.value;
           }
         });
@@ -1507,6 +1628,7 @@
           labelCell: meta.axisLabelCell,
           amountCell: meta.axisAmountCell
         };
+        patchDiscountFormulasIfNeeded(pack.wb, pack.hf, sName, meta.inputs);
       });
 
       currentState = {
