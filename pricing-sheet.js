@@ -1,5 +1,5 @@
 /* ==========================================================================
-   AN VIỆT HOMES - SMOOTH HEADER, SUBZONE DEDUPE & INSTANT EXCEL PTG ENGINE
+   AN VIỆT HOMES - SMOOTH HEADER, COMPACT HIERARCHICAL PTG & 3X PNG EXPORT
    ========================================================================== */
 (() => {
   'use strict';
@@ -16,13 +16,16 @@
     wb: null,
     hf: null,
     sheetNames: [],
+    visibleSheets: [],
     activeTabIdx: 0,
     inputs: [],
-    axisTable: []
+    axisRules: [],
+    axisLabelCell: null,
+    axisAmountCell: null
   };
 
   // ========================================================================
-  // 1. NẠP THƯ VIỆN EXCEL + CÔNG THỨC REALTIME (PRELOAD NGẦM < 0.1S)
+  // 1. NẠP THƯ VIỆN EXCEL + HYPERFORMULA
   // ========================================================================
   function loadScriptOnce(src) {
     return new Promise((resolve, reject) => {
@@ -42,16 +45,13 @@
   function ensureExcelEngines() {
     if (window.XLSX && window.HyperFormula) return Promise.resolve();
     if (!libsPromise) {
-      libsPromise = Promise.all([
-        loadScriptOnce(XLSX_CDN),
-        loadScriptOnce(HF_CDN)
-      ]);
+      libsPromise = Promise.all([loadScriptOnce(XLSX_CDN), loadScriptOnce(HF_CDN)]);
     }
     return libsPromise;
   }
 
   // ========================================================================
-  // 2. HIỆU ỨNG HEADER THU GỌN THÀNH HỘP LIQUID GLASS MƯỢT MÀ (KHÔNG GIẬT)
+  // 2. HEADER THU GỌN THÀNH HỘP LIQUID GLASS MƯỢT MÀ
   // ========================================================================
   function initSmoothGlassHeader() {
     let ticking = false;
@@ -67,7 +67,6 @@
 
       if (!target) return;
 
-      // Dùng hysteresis (52px xuống / 20px lên) để triệt tiêu hoàn toàn hiện tượng giật
       if (!isFloating && y > 52) {
         isFloating = true;
         target.classList.add('avh-header-floating');
@@ -77,16 +76,20 @@
       }
     };
 
-    window.addEventListener('scroll', () => {
-      if (!ticking) {
-        ticking = true;
-        requestAnimationFrame(updateHeader);
-      }
-    }, { passive: true });
+    window.addEventListener(
+      'scroll',
+      () => {
+        if (!ticking) {
+          ticking = true;
+          requestAnimationFrame(updateHeader);
+        }
+      },
+      { passive: true }
+    );
   }
 
   // ========================================================================
-  // 3. LỌC TRÙNG NÚT PHÂN KHU (KHẮC PHỤC LỖI LẶP "[Valley Town]..." Ở TXV)
+  // 3. LỌC TRÙNG PHÂN KHU
   // ========================================================================
   function cleanDuplicateSubzones() {
     const containers = document.querySelectorAll(
@@ -102,7 +105,6 @@
         const rawTxt = String(btn.textContent || '').trim();
         if (!rawTxt) return;
 
-        // Loại bỏ các thẻ dạng "[Phân khu] Tên view 360" bị lẫn từ cột 360
         if (/^\[[^\]]+\]/.test(rawTxt)) {
           btn.remove();
           return;
@@ -119,7 +121,7 @@
   }
 
   // ========================================================================
-  // 4. TIỆN ÍCH XỬ LÝ MÃ CĂN ARIA & BẢNG CHIẾT KHẤU TRỤC / TÒA / TẦNG
+  // 4. BÓC TÁCH MÃ CĂN [MÃ TÒA-TẦNG-TRỤC CĂN] & BẢNG CHIẾT KHẤU ARIA
   // ========================================================================
   function getCurrentSlug() {
     return window.location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0].toLowerCase();
@@ -152,7 +154,6 @@
     return isNaN(n) ? 0 : n;
   }
 
-  // Bóc tách cấu trúc [Mã tòa-Tầng-Trục căn], vd: "M-11-42" -> { tower: 'M', floor: 11, axis: '42' }
   function parseAriaUnitCode(code) {
     const raw = String(code || '').trim().toUpperCase();
     if (!raw) return { tower: '', floor: null, axis: '' };
@@ -196,7 +197,6 @@
           const text = cell ? String(cell.v || '').trim() : '';
           if (!/trục\s*căn|\btrục\b/i.test(text)) continue;
 
-          // Tìm ô giá trị chiết khấu ở cột kế tiếp bên phải (bỏ qua ô gộp trống)
           for (let nc = c + 1; nc <= Math.min(maxC, c + 3); nc++) {
             const nextCell = ws[window.XLSX.utils.encode_cell({ r, c: nc })];
             if (nextCell && typeof nextCell.v === 'number') {
@@ -300,7 +300,9 @@
           if (!cell) {
             rowArr.push(null);
           } else if (cell.f) {
-            rowArr.push('=' + cell.f);
+            // Loại bỏ tiền tố _xlfn. để HyperFormula tính chuẩn các hàm IFS, XLOOKUP, MAXIFS...
+            const cleanFormula = String(cell.f).replace(/_xlfn\./gi, '');
+            rowArr.push('=' + cleanFormula);
           } else {
             rowArr.push(cell.v !== undefined ? cell.v : null);
           }
@@ -328,7 +330,7 @@
     const range = window.XLSX.utils.decode_range(ws['!ref']);
     const merges = ws['!merges'] || [];
     const maxR = Math.min(range.e.r, 45);
-    const maxC = Math.min(range.e.c, 8);
+    const maxC = Math.min(range.e.c, 9);
 
     const findMergeMaster = (r, c) => {
       const m = merges.find((mg) => r >= mg.s.r && r <= mg.e.r && c >= mg.s.c && c <= mg.e.c);
@@ -367,7 +369,6 @@
         const hasFormula = Boolean(targetCell && targetCell.f);
 
         if (bind === 'cktruc') {
-          // Dòng chiết khấu trục căn: tìm ô nhãn quy tắc & ô số tiền chiết khấu
           axisLabelCell = { sheetId, r: valMaster.r, c: valMaster.c, a1 };
           const nextCol = valMaster.c + valMaster.colSpan;
           const amtMaster = findMergeMaster(r, nextCol);
@@ -432,7 +433,6 @@
       hf.setCellContents({ sheet: inp.sheetId, row: inp.r, col: inp.c }, [[writeVal]]);
     });
 
-    // Tự động bóc tách [Mã tòa-Tầng-Trục] và đối chiếu bảng chiết khấu cho Aria
     if (axisRules && axisRules.length > 0 && (axisLabelCell || axisAmountCell)) {
       const matched = matchAxisRule(axisRules, currentUnitCode);
       if (matched) {
@@ -449,7 +449,6 @@
           );
         }
       } else {
-        // Căn không thuộc trục ưu đãi -> đặt về 0 thay vì dính mức 150tr mặc định của template
         if (axisLabelCell) {
           hf.setCellContents(
             { sheet: axisLabelCell.sheetId, row: axisLabelCell.r, col: axisLabelCell.c },
@@ -465,7 +464,7 @@
       }
     }
 
-    // Đồng bộ các ô nhập chính sang các tab Phương án thanh toán khác nếu tab đó không dùng công thức liên kết
+    // Đồng bộ giá trị nhập sang các tab Phương án thanh toán khác
     visibleSheets.slice(1).forEach((sName) => {
       const subMeta = detectEditableInputs(wb, hf, sName);
       subMeta.inputs.forEach((subInp) => {
@@ -483,13 +482,36 @@
     });
   }
 
-  function formatCellDisplay(val, numFmt) {
+  // ========================================================================
+  // 6. ĐỊNH DẠNG SỐ / NGÀY THÁNG, CẮT CỘT THỪA & TÍNH ĐỘ RỘNG CỘT THÔNG MINH
+  // ========================================================================
+  function excelSerialToDateStr(serial) {
+    const utcDays = Math.floor(serial - 25569);
+    const d = new Date(utcDays * 86400 * 1000);
+    if (isNaN(d.getTime())) return String(serial);
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const yyyy = d.getUTCFullYear();
+    return `${dd}/${mm}/${yyyy}`;
+  }
+
+  function formatCellDisplay(val, numFmt, isDateCol = false) {
     if (val === null || val === undefined || val === '') return '';
     if (typeof val !== 'number' || isNaN(val)) {
       const s = String(val);
-      return s.startsWith('#') ? '0' : s;
+      return s.startsWith('#') ? '—' : s;
     }
-    const fmt = String(numFmt || '');
+
+    const fmt = String(numFmt || '').toLowerCase();
+    // Nhận diện định dạng ngày của Excel (ví dụ 46185 -> 12/06/2026)
+    if (
+      (isDateCol || (/[dmy]/.test(fmt) && !fmt.includes('0'))) &&
+      val >= 35000 &&
+      val <= 65000
+    ) {
+      return excelSerialToDateStr(val);
+    }
+
     if (fmt.includes('%')) {
       return (val * 100).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + '%';
     }
@@ -499,16 +521,60 @@
     return Math.round(val).toLocaleString('vi-VN');
   }
 
+  function classifyRowSemantic(texts, rIdx) {
+    const joined = texts.join(' ').trim().toLowerCase();
+    if (rIdx === 0 || joined.includes('phiếu tính giá')) return 'ptg-row-banner';
+    if (rIdx === 1) return 'ptg-row-subtitle';
+    if (
+      /^(thông tin căn hộ|thông tin giá trị căn hộ|các đợt thanh toán|tiến độ thanh toán dự kiến)$/i.test(
+        joined
+      )
+    ) {
+      return 'ptg-row-section';
+    }
+    if (joined.includes('đợt') && (joined.includes('tỷ lệ') || joined.includes('ngày tt'))) {
+      return 'ptg-row-tablehead';
+    }
+    if (/^(tổng giá trị hđ|tổng cộng|tổng)(\b|$)/i.test(joined) || joined.includes('tổng giá trị hđ')) {
+      return 'ptg-row-total';
+    }
+    if (joined.includes('giá trị căn hộ sau ck')) {
+      return 'ptg-row-subtotal';
+    }
+    if (joined.includes('chiết khấu') || joined.includes('ưu đãi')) {
+      return 'ptg-row-discount';
+    }
+    return '';
+  }
+
   function buildSheetViewModel(sheetName) {
     const { wb, hf } = currentState;
     const ws = wb.Sheets[sheetName];
     const sheetId = hf.getSheetId(sheetName);
     const range = window.XLSX.utils.decode_range(ws['!ref']);
 
-    // Cắt ranh giới khung PTG chính (loại bỏ bảng tham chiếu phụ "* Tự điền thông tin" bên phải)
-    let maxCol = Math.min(range.e.c, 12);
-    for (let r = 0; r <= Math.min(range.e.r, 25); r++) {
-      for (let c = 2; c <= maxCol; c++) {
+    // 1. Xác định cột bắt đầu (loại bỏ cột trống A bên trái)
+    let minCol = 0;
+    const rawMaxC = Math.min(range.e.c, 13);
+    const rawMaxR = Math.min(range.e.r, 75);
+
+    while (minCol < rawMaxC) {
+      let hasData = false;
+      for (let r = 0; r <= rawMaxR; r++) {
+        const v = hf.getCellValue({ sheet: sheetId, row: r, col: minCol });
+        if (v !== null && v !== undefined && String(v).trim() !== '') {
+          hasData = true;
+          break;
+        }
+      }
+      if (hasData) break;
+      minCol++;
+    }
+
+    // 2. Xác định cột kết thúc (loại bỏ bảng tham chiếu phụ "* Tự điền" và cột số ngày phụ bên phải)
+    let maxCol = rawMaxC;
+    for (let r = 0; r <= Math.min(rawMaxR, 25); r++) {
+      for (let c = minCol + 1; c <= maxCol; c++) {
         const v = hf.getCellValue({ sheet: sheetId, row: r, col: c });
         const txt = String(v || '').trim().toLowerCase();
         if (txt.startsWith('*') || txt.includes('tự điền thông tin') || txt.includes('loại trục căn')) {
@@ -516,9 +582,24 @@
         }
       }
     }
-    while (maxCol > 1) {
+    // Cắt cột số ngày phụ trợ nằm sau cột "Tiến độ thanh toán"
+    for (let r = 0; r <= Math.min(rawMaxR, 45); r++) {
+      for (let c = minCol; c <= maxCol; c++) {
+        const v = String(hf.getCellValue({ sheet: sheetId, row: r, col: c }) || '')
+          .trim()
+          .toLowerCase();
+        if (v === 'tiến độ thanh toán' || v === 'diễn giải tiến độ') {
+          const m = (ws['!merges'] || []).find(
+            (mg) => r >= mg.s.r && r <= mg.e.r && c >= mg.s.c && c <= mg.e.c
+          );
+          const endOfScheduleCol = m ? m.e.c : c;
+          if (endOfScheduleCol < maxCol) maxCol = endOfScheduleCol;
+        }
+      }
+    }
+    while (maxCol > minCol) {
       let hasAny = false;
-      for (let r = 0; r <= Math.min(range.e.r, 70); r++) {
+      for (let r = 0; r <= rawMaxR; r++) {
         const v = hf.getCellValue({ sheet: sheetId, row: r, col: maxCol });
         if (v !== null && v !== undefined && String(v).trim() !== '') {
           hasAny = true;
@@ -529,10 +610,11 @@
       maxCol--;
     }
 
-    let maxRow = Math.min(range.e.r, 75);
+    // 3. Xác định dòng cuối cùng có dữ liệu
+    let maxRow = rawMaxR;
     while (maxRow > 1) {
       let hasAny = false;
-      for (let c = 0; c <= maxCol; c++) {
+      for (let c = minCol; c <= maxCol; c++) {
         const v = hf.getCellValue({ sheet: sheetId, row: maxRow, col: c });
         if (v !== null && v !== undefined && String(v).trim() !== '') {
           hasAny = true;
@@ -543,42 +625,119 @@
       maxRow--;
     }
 
-    const merges = (ws['!merges'] || [])
-      .filter((m) => m.s.r <= maxRow && m.s.c <= maxCol)
-      .map((m) => ({
-        r1: m.s.r,
-        c1: m.s.c,
-        r2: Math.min(m.e.r, maxRow),
-        c2: Math.min(m.e.c, maxCol),
-        rowSpan: Math.min(m.e.r, maxRow) - m.s.r + 1,
-        colSpan: Math.min(m.e.c, maxCol) - m.s.c + 1
-      }));
+    // Nhận diện cột Ngày TT để format chuẩn DD/MM/YYYY
+    const dateCols = new Set();
+    for (let r = 0; r <= Math.min(maxRow, 45); r++) {
+      for (let c = minCol; c <= maxCol; c++) {
+        const v = String(hf.getCellValue({ sheet: sheetId, row: r, col: c }) || '')
+          .trim()
+          .toLowerCase();
+        if (v.includes('ngày tt') || v.includes('ngày thanh toán')) {
+          dateCols.add(c);
+        }
+      }
+    }
 
+    // 4. Quy đổi tọa độ Merge theo (minCol..maxCol)
+    const merges = (ws['!merges'] || [])
+      .filter((m) => m.s.r <= maxRow && m.e.c >= minCol && m.s.c <= maxCol)
+      .map((m) => {
+        const r1 = m.s.r;
+        const r2 = Math.min(m.e.r, maxRow);
+        const c1 = Math.max(m.s.c, minCol) - minCol;
+        const c2 = Math.min(m.e.c, maxCol) - minCol;
+        return {
+          r1,
+          c1,
+          r2,
+          c2,
+          rowSpan: r2 - r1 + 1,
+          colSpan: c2 - c1 + 1
+        };
+      });
+
+    const colCount = maxCol - minCol + 1;
     const rows = [];
+
     for (let r = 0; r <= maxRow; r++) {
       const rowCells = [];
-      for (let c = 0; c <= maxCol; c++) {
+      const rowTexts = [];
+      for (let c = minCol; c <= maxCol; c++) {
         const a1 = window.XLSX.utils.encode_cell({ r, c });
         const rawCell = ws[a1];
         const rawVal = hf.getCellValue({ sheet: sheetId, row: r, col: c });
-        const formatted = formatCellDisplay(rawVal, rawCell && rawCell.z);
-        const isBold = Boolean(rawCell && rawCell.s && rawCell.s.font && rawCell.s.font.bold) || r <= 2;
+        const isDate = dateCols.has(c);
+        const formatted = formatCellDisplay(rawVal, rawCell && rawCell.z, isDate);
+        const cleanVal = formatted.trim().startsWith('*') ? '' : formatted;
+        const isBold =
+          Boolean(rawCell && rawCell.s && rawCell.s.font && rawCell.s.font.bold) || r <= 2;
 
+        rowTexts.push(cleanVal);
         rowCells.push({
           a1,
-          val: formatted.trim().startsWith('*') ? '' : formatted,
-          isNum: typeof rawVal === 'number',
+          val: cleanVal,
+          isNum: typeof rawVal === 'number' || isDate,
           bold: isBold
         });
       }
-      rows.push(rowCells);
+      rows.push({
+        cells: rowCells,
+        rowClass: classifyRowSemantic(rowTexts, r)
+      });
     }
 
-    return { name: sheetName, rows, merges, colCount: maxCol + 1 };
+    // 5. Tính độ rộng tối ưu cho từng cột (dùng chung cho Web và Ảnh PNG)
+    const skipSet = new Set();
+    merges.forEach((m) => {
+      for (let rr = m.r1; rr <= m.r2; rr++) {
+        for (let cc = m.c1; cc <= m.c2; cc++) {
+          if (rr !== m.r1 || cc !== m.c1) skipSet.add(`${rr}_${cc}`);
+        }
+      }
+    });
+
+    const colWidths = Array(colCount).fill(74);
+    for (let c = 0; c < colCount; c++) {
+      let maxChars = 0;
+      let hasLongDesc = false;
+      let hasNumber = false;
+
+      for (let r = 2; r < rows.length; r++) {
+        if (skipSet.has(`${r}_${c}`)) continue;
+        const m = merges.find((mg) => mg.r1 === r && mg.c1 === c);
+        if (m && m.colSpan > 1) continue; // Bỏ qua ô gộp nhiều cột khi đo cột đơn
+
+        const cell = rows[r].cells[c];
+        const txt = String(cell.val || '').trim();
+        if (!txt) continue;
+
+        if (cell.isNum) {
+          hasNumber = true;
+          if (txt.length > maxChars) maxChars = txt.length;
+        } else {
+          if (txt.length > 22) hasLongDesc = true;
+          if (txt.length > maxChars) maxChars = txt.length;
+        }
+      }
+
+      if (c === 0) {
+        colWidths[c] = 225;
+      } else if (hasLongDesc) {
+        colWidths[c] = 230;
+      } else if (hasNumber) {
+        colWidths[c] = Math.max(96, Math.min(132, maxChars * 8 + 22));
+      } else if (maxChars > 0) {
+        colWidths[c] = Math.max(82, Math.min(130, maxChars * 7.5 + 20));
+      } else {
+        colWidths[c] = 68;
+      }
+    }
+
+    return { name: sheetName, rows, merges, colCount, colWidths };
   }
 
   // ========================================================================
-  // 6. GIAO DIỆN MODAL PTG & CẬP NHẬT REALTIME
+  // 7. GIAO DIỆN MODAL PTG & CẬP NHẬT REALTIME
   // ========================================================================
   function ensureModal() {
     if (document.getElementById('avhPtgOverlay')) return;
@@ -671,8 +830,14 @@
       inputs.forEach((inp, idx) => editableMap.set(inp.a1, { field: inp, idx }));
     }
 
-    let html = `<table class="avh-ps-full-table"><tbody>`;
-    vm.rows.forEach((row, rIdx) => {
+    const totalTableW = vm.colWidths.reduce((a, b) => a + b, 0);
+    const colGroupHtml = `<colgroup>${vm.colWidths
+      .map((w) => `<col style="width:${w}px;">`)
+      .join('')}</colgroup>`;
+
+    let html = `<table class="avh-ps-full-table" style="min-width:${totalTableW}px;">${colGroupHtml}<tbody>`;
+    vm.rows.forEach((rowObj, rIdx) => {
+      const row = rowObj.cells;
       const hasContent =
         rowsInVerticalMerge.has(rIdx) ||
         row.some(
@@ -682,7 +847,7 @@
         );
       if (!hasContent) return;
 
-      html += `<tr>`;
+      html += `<tr class="${rowObj.rowClass}">`;
       for (let cIdx = 0; cIdx < vm.colCount; cIdx++) {
         if (skipCells.has(`${rIdx}_${cIdx}`)) continue;
 
@@ -714,9 +879,13 @@
             </td>
           `;
         } else {
-          const alignClass = cell.isNum ? 'align-right' : rIdx <= 1 ? 'align-center' : 'align-left';
-          const boldClass = cell.bold ? 'is-bold' : '';
-          html += `<td${spanAttrs} class="${alignClass} ${boldClass}">${cell.val}</td>`;
+          const clsList = [];
+          if (cell.isNum) clsList.push('is-num-cell');
+          else if (rIdx <= 1 || rowObj.rowClass === 'ptg-row-tablehead') clsList.push('align-center');
+          else clsList.push('align-left');
+          if (cell.bold) clsList.push('is-bold');
+
+          html += `<td${spanAttrs} class="${clsList.join(' ')}">${cell.val}</td>`;
         }
       }
       html += `</tr>`;
@@ -725,7 +894,6 @@
 
     preview.innerHTML = html;
 
-    // Gõ trực tiếp -> tính lại toàn bộ các tab trong < 10ms
     preview.querySelectorAll('input[data-edit-idx]').forEach((inp) => {
       inp.addEventListener('input', (e) => {
         const idx = parseInt(e.target.dataset.editIdx, 10);
@@ -757,7 +925,7 @@
   }
 
   // ========================================================================
-  // 7. XUẤT ẢNH PNG RETINA 3X GIỮ NGUYÊN GỘP DÒNG / GỘP CỘT, KHÔNG VIỀN THỪA
+  // 8. XUẤT ẢNH PNG 3X RETINA ĐỒNG NHẤT 100% VỚI GIAO DIỆN WEB (KHÔNG KHOẢNG THỪA)
   // ========================================================================
   function wrapCanvasText(ctx, text, maxWidth) {
     const words = String(text || '').split(/\s+/);
@@ -774,6 +942,45 @@
     }
     if (current) lines.push(current);
     return lines.length ? lines : [''];
+  }
+
+  function getRowPalette(rowClass, isNum) {
+    switch (rowClass) {
+      case 'ptg-row-banner':
+        return { bg: '#e6f4f1', fg: '#064e3b', border: '#99f6e4', fontSize: 13.5, bold: true };
+      case 'ptg-row-subtitle':
+        return { bg: '#f0fdf4', fg: '#047857', border: '#cbd5e1', fontSize: 12, bold: true };
+      case 'ptg-row-section':
+        return { bg: '#f1f5f9', fg: '#0f172a', border: '#cbd5e1', fontSize: 11.5, bold: true };
+      case 'ptg-row-tablehead':
+        return { bg: '#e2e8f0', fg: '#0f172a', border: '#cbd5e1', fontSize: 11.5, bold: true };
+      case 'ptg-row-discount':
+        return {
+          bg: '#fffbeb',
+          fg: isNum ? '#b45309' : '#334155',
+          border: '#cbd5e1',
+          fontSize: 12,
+          bold: isNum
+        };
+      case 'ptg-row-subtotal':
+        return { bg: '#f8fafc', fg: '#0f172a', border: '#cbd5e1', fontSize: 12, bold: true };
+      case 'ptg-row-total':
+        return {
+          bg: '#ecfdf5',
+          fg: isNum ? '#047857' : '#064e3b',
+          border: '#10b981',
+          fontSize: 12.5,
+          bold: true
+        };
+      default:
+        return {
+          bg: '#ffffff',
+          fg: isNum ? '#0f172a' : '#334155',
+          border: '#cbd5e1',
+          fontSize: 12,
+          bold: isNum
+        };
+    }
   }
 
   function downloadSheetAsHighResImage() {
@@ -796,10 +1003,10 @@
     });
 
     const keptRowIndices = [];
-    vm.rows.forEach((row, rIdx) => {
+    vm.rows.forEach((rowObj, rIdx) => {
       const hasContent =
         rowsInVerticalMerge.has(rIdx) ||
-        row.some(
+        rowObj.cells.some(
           (cell, cIdx) =>
             !skipCells.has(`${rIdx}_${cIdx}`) && String(cell.val || '').trim() !== ''
         );
@@ -808,38 +1015,37 @@
     if (!keptRowIndices.length) return;
 
     const colCount = vm.colCount;
-    const colWidths = Array(colCount).fill(120);
-    colWidths[0] = 270;
-    if (colCount >= 2) colWidths[1] = 150;
-    if (colCount >= 3) colWidths[2] = 150;
-    if (colCount >= 4) colWidths[3] = 220;
+    const colWidths = vm.colWidths;
 
     const measureCanvas = document.createElement('canvas');
     const mCtx = measureCanvas.getContext('2d');
     const rowHeights = new Map();
 
     keptRowIndices.forEach((rIdx) => {
-      let maxH = 30;
+      const rowObj = vm.rows[rIdx];
+      let maxH = rIdx === 0 ? 34 : 27;
       for (let cIdx = 0; cIdx < colCount; cIdx++) {
         if (skipCells.has(`${rIdx}_${cIdx}`)) continue;
         const m = mergeMasterMap.get(`${rIdx}_${cIdx}`);
         if (m && m.rowSpan > 1) continue;
+
         const spanW = colWidths
           .slice(cIdx, cIdx + (m ? m.colSpan : 1))
           .reduce((a, b) => a + b, 0);
-        const cell = vm.rows[rIdx][cIdx];
+        const cell = rowObj.cells[cIdx];
+        if (cell.isNum) continue; // Số liệu luôn 1 dòng gọn gàng
+
         mCtx.font = `${cell.bold ? '700' : '400'} 12px Manrope, Arial, sans-serif`;
-        const lines = wrapCanvasText(mCtx, cell.val, Math.max(40, spanW - 18));
-        const neededH = Math.max(30, lines.length * 17 + 12);
+        const lines = wrapCanvasText(mCtx, cell.val, Math.max(36, spanW - 14));
+        const neededH = Math.max(27, lines.length * 16 + 10);
         if (neededH > maxH) maxH = neededH;
       }
       rowHeights.set(rIdx, maxH);
     });
 
+    const pad = 12;
     const rowY = new Map();
-    const pad = 16;
-    const titleH = 36;
-    let curY = pad + titleH;
+    let curY = pad;
     keptRowIndices.forEach((rIdx) => {
       rowY.set(rIdx, curY);
       curY += rowHeights.get(rIdx);
@@ -847,7 +1053,7 @@
 
     const totalW = colWidths.reduce((a, b) => a + b, 0) + pad * 2;
     const totalH = curY + pad;
-    const dpr = 3; // Xuất ảnh sắc nét 3x Retina
+    const dpr = 3;
 
     const canvas = document.createElement('canvas');
     canvas.width = totalW * dpr;
@@ -858,15 +1064,11 @@
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, totalW, totalH);
 
-    ctx.fillStyle = '#0f172a';
-    ctx.font = '800 14px Manrope, Arial, sans-serif';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`${currentState.projectName} — ${activeName}`, pad, pad + 14);
-
     const colX = [pad];
     for (let c = 1; c < colCount; c++) colX[c] = colX[c - 1] + colWidths[c - 1];
 
     keptRowIndices.forEach((rIdx) => {
+      const rowObj = vm.rows[rIdx];
       for (let cIdx = 0; cIdx < colCount; cIdx++) {
         if (skipCells.has(`${rIdx}_${cIdx}`)) continue;
         const m = mergeMasterMap.get(`${rIdx}_${cIdx}`);
@@ -883,31 +1085,38 @@
         }
         if (!h) h = rowHeights.get(rIdx);
 
-        const cell = vm.rows[rIdx][cIdx];
-        ctx.fillStyle = cell.bold && rIdx <= 3 ? '#f1f5f9' : '#ffffff';
+        const cell = rowObj.cells[cIdx];
+        const pal = getRowPalette(rowObj.rowClass, cell.isNum);
+        const isBold = cell.bold || pal.bold;
+
+        ctx.fillStyle = pal.bg;
         ctx.fillRect(x, y, w, h);
 
-        ctx.strokeStyle = '#cbd5e1';
+        ctx.strokeStyle = pal.border;
         ctx.lineWidth = 1;
         ctx.strokeRect(x, y, w, h);
 
-        ctx.fillStyle = '#0f172a';
-        ctx.font = `${cell.bold ? '700' : '400'} 12px Manrope, Arial, sans-serif`;
-        const lines = wrapCanvasText(ctx, cell.val, Math.max(40, w - 18));
-        const startTextY = y + h / 2 - ((lines.length - 1) * 16) / 2;
+        ctx.fillStyle = pal.fg;
+        ctx.font = `${isBold ? '700' : '400'} ${pal.fontSize}px Manrope, Arial, sans-serif`;
+        ctx.textBaseline = 'middle';
 
-        lines.forEach((ln, li) => {
-          if (cell.isNum) {
-            ctx.textAlign = 'right';
-            ctx.fillText(ln, x + w - 9, startTextY + li * 16);
-          } else if (rIdx <= 1) {
-            ctx.textAlign = 'center';
-            ctx.fillText(ln, x + w / 2, startTextY + li * 16);
-          } else {
-            ctx.textAlign = 'left';
-            ctx.fillText(ln, x + 9, startTextY + li * 16);
-          }
-        });
+        const txt = String(cell.val || '');
+        if (cell.isNum) {
+          ctx.textAlign = 'right';
+          ctx.fillText(txt, x + w - 8, y + h / 2);
+        } else {
+          const lines = wrapCanvasText(ctx, txt, Math.max(36, w - 14));
+          const startTextY = y + h / 2 - ((lines.length - 1) * 16) / 2;
+          lines.forEach((ln, li) => {
+            if (rIdx <= 1 || rowObj.rowClass === 'ptg-row-tablehead') {
+              ctx.textAlign = 'center';
+              ctx.fillText(ln, x + w / 2, startTextY + li * 16);
+            } else {
+              ctx.textAlign = 'left';
+              ctx.fillText(ln, x + 8, startTextY + li * 16);
+            }
+          });
+        }
       }
     });
 
@@ -918,7 +1127,7 @@
   }
 
   // ========================================================================
-  // 8. MỞ PTG TỨC THÌ (< 0.1S) & GẮN NÚT VÀO BẢNG HÀNG
+  // 9. MỞ PTG & GẮN NÚT VÀO BẢNG HÀNG
   // ========================================================================
   window.openProjectPricingSheet = async (prefill = null) => {
     ensureModal();
@@ -981,7 +1190,6 @@
       topbar.appendChild(btn);
       hasNewElements = true;
 
-      // Preload ngầm file Excel của dự án ngay khi vào trang để bấm PTG mở ra trong 0.05s
       const slug = getCurrentSlug();
       if (slug) loadProjectWorkbook(slug).catch(() => {});
     }
