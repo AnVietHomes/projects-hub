@@ -218,29 +218,18 @@
     const rows = activeTab.rows || [];
     const merges = activeTab.merges || [];
 
-    // Xây bản đồ vùng gộp ô (Merge) để gộp đúng cột/hàng như file Google Sheets gốc
     const mergeMasterMap = new Map();
     const skipCells = new Set();
+    const rowsInVerticalMerge = new Set();
+
     merges.forEach((m) => {
       mergeMasterMap.set(`${m.r1}_${m.c1}`, { rowSpan: m.rowSpan, colSpan: m.colSpan });
       for (let rr = m.r1; rr < m.r1 + m.rowSpan; rr++) {
+        if (m.rowSpan > 1) rowsInVerticalMerge.add(rr);
         for (let cc = m.c1; cc < m.c1 + m.colSpan; cc++) {
           if (rr !== m.r1 || cc !== m.c1) skipCells.add(`${rr}_${cc}`);
         }
       }
-    });
-
-    // Tìm các cột thực sự có nội dung (loại bỏ cột trống hoàn toàn ở rìa phải)
-    let maxUsedCol = 0;
-    rows.forEach((row, rIdx) => {
-      row.forEach((cell, cIdx) => {
-        const hasEditable = currentState.activeTabIdx === 0 && (currentState.config?.inputs || []).some(inp => inp.cell === cell.a1);
-        if (String(cell.val || '').trim() !== '' || hasEditable) {
-          const m = mergeMasterMap.get(`${rIdx}_${cIdx}`);
-          const endCol = cIdx + (m ? m.colSpan - 1 : 0);
-          if (endCol > maxUsedCol) maxUsedCol = endCol;
-        }
-      });
     });
 
     const editableMap = new Map();
@@ -250,16 +239,17 @@
       });
     }
 
+    const colCount = rows[0]?.length || 0;
     let html = `<table class="avh-ps-full-table"><tbody>`;
+
     rows.forEach((row, rIdx) => {
-      // Kiểm tra hàng có nội dung hoặc nằm trong vùng merge dọc hay không
-      const rowHasContent = row.slice(0, maxUsedCol + 1).some((cell, cIdx) =>
+      const rowHasContent = rowsInVerticalMerge.has(rIdx) || row.some((cell, cIdx) =>
         !skipCells.has(`${rIdx}_${cIdx}`) && (String(cell.val || '').trim() !== '' || editableMap.has(cell.a1))
       );
       if (!rowHasContent) return;
 
       html += `<tr>`;
-      for (let cIdx = 0; cIdx <= maxUsedCol; cIdx++) {
+      for (let cIdx = 0; cIdx < colCount; cIdx++) {
         if (skipCells.has(`${rIdx}_${cIdx}`)) continue;
 
         const cell = row[cIdx];
@@ -302,7 +292,6 @@
 
     preview.innerHTML = html;
 
-    // Gắn sự kiện nhập liệu trực tiếp ngay trên các ô của Phiếu tính giá
     preview.querySelectorAll('input[data-edit-idx]').forEach((inp) => {
       inp.addEventListener('input', (e) => {
         const idx = parseInt(e.target.dataset.editIdx, 10);
