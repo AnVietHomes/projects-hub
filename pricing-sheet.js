@@ -1,16 +1,13 @@
 /* ==========================================================================
-   AN VIỆT HOMES - ZERO-HARDCODE PTG CLIENT (AUTO-DETECT BACKEND URL)
+   AN VIỆT HOMES - INLINE FULL-SHEET PRICING SHEET CLIENT
    ========================================================================== */
 (() => {
   'use strict';
 
-  // Tự động lấy URL Apps Script từ biến toàn cục hoặc từ request mà app.min.js đã gọi
   async function resolveBackendUrl() {
     if (window.APPS_SCRIPT_URL && window.APPS_SCRIPT_URL.startsWith('http')) {
       return window.APPS_SCRIPT_URL;
     }
-
-    // 1. Dò trong lịch sử tải tài nguyên của trình duyệt (request do app.min.js gọi)
     const perfEntries = performance.getEntriesByType('resource') || [];
     for (let i = perfEntries.length - 1; i >= 0; i--) {
       const name = perfEntries[i].name || '';
@@ -20,8 +17,6 @@
         return cleanUrl;
       }
     }
-
-    // 2. Fallback: Trích xuất trực tiếp link /exec từ file app.min.js
     try {
       const appScriptEl = Array.from(document.scripts).find((s) => (s.src || '').includes('app.min'));
       if (appScriptEl && appScriptEl.src) {
@@ -33,7 +28,6 @@
         }
       }
     } catch (e) {}
-
     return '';
   }
 
@@ -42,8 +36,8 @@
     backendUrl: '',
     config: null,
     activeTabIdx: 0,
-    calculatedTabs: null,
-    axisMode: 'auto', // 'auto' | 'manual'
+    tabsData: [],
+    axisMode: 'auto',
     detectedAxis: '',
     axisPct: 0
   };
@@ -91,70 +85,52 @@
     el.id = 'avhPtgOverlay';
     el.className = 'avh-ps-overlay';
     el.innerHTML = `
-      <div class="avh-ps-modal">
+      <div class="avh-ps-modal avh-ps-full-modal">
         <div class="avh-ps-head">
           <div class="avh-ps-head-left">
             <span class="avh-ps-badge">PHIẾU TÍNH GIÁ</span>
-            <h2 class="avh-ps-title" id="avhPtgTitle">Đang nạp cấu hình PTG...</h2>
+            <h2 class="avh-ps-title" id="avhPtgTitle">Đang nạp phiếu tính giá...</h2>
+            <span class="avh-ps-hint-pill" id="avhPtgEditableHint" style="display:none;">
+              Nhập trực tiếp vào các ô viền xanh trên phiếu
+            </span>
           </div>
           <div class="avh-ps-head-actions">
+            <button type="button" class="avh-ps-btn-primary" id="avhPtgRunCalcBtn" style="display:none;height:36px;padding:0 14px;">
+              <i data-lucide="calculator" style="width:14px;height:14px;"></i>
+              <span>Tính giá & Cập nhật phiếu</span>
+            </button>
+            <button type="button" class="btn-glass" id="avhPtgPrintBtn" style="display:none;">
+              <i data-lucide="printer" style="width:14px;height:14px;"></i>
+              <span>In / Xuất PDF</span>
+            </button>
             <a id="avhPtgOpenSheetLink" href="#" target="_blank" rel="noopener" class="btn-glass" style="display:none;text-decoration:none;">
               <i data-lucide="external-link" style="width:14px;height:14px;"></i>
               <span>Mở file gốc</span>
             </a>
-            <button type="button" class="btn-glass icon-only" id="avhPtgCloseBtn">
+            <button type="button" class="btn-glass icon-only" id="avhPtgCloseBtn" aria-label="Đóng">
               <i data-lucide="x" style="width:16px;height:16px;"></i>
             </button>
           </div>
         </div>
 
-        <div class="avh-ps-body">
-          <div class="avh-ps-card avh-ps-left-col">
-            <div class="avh-ps-sec-head">
-              <div class="avh-ps-sec-title">
-                <i data-lucide="edit-3" style="width:15px;height:15px;color:var(--accent-teal);"></i>
-                <span>Ô nhập thủ công (Tab 1)</span>
-              </div>
-              <span style="font-size:11px;color:var(--text-secondary);">Các tab sau tự nhảy</span>
+        <div class="avh-ps-toolbar-row" id="avhPtgToolbarRow" style="display:none;">
+          <div class="avh-ps-tabs-bar" id="avhPtgTabsBar"></div>
+
+          <div class="avh-ps-axis-inline" id="avhPtgAxisBox" style="display:none;">
+            <span style="font-size:12px;font-weight:800;color:var(--accent-blue);">CK trục căn:</span>
+            <input type="text" id="avhAxisCodeInput" class="avh-ps-inline-mini" placeholder="Trục" style="width:64px;" />
+            <div class="avh-ps-input-wrap" style="width:78px;">
+              <input type="number" step="0.1" id="avhAxisPctInput" class="avh-ps-inline-mini is-num" readonly />
+              <span class="avh-ps-unit-suffix">%</span>
             </div>
-
-            <div class="avh-ps-cell-list" id="avhPtgInputsBox"></div>
-
-            <div class="avh-ps-axis-box" id="avhPtgAxisBox" style="display:none;">
-              <div class="avh-ps-axis-header">
-                <span style="font-size:12px;font-weight:800;color:var(--accent-blue);">Chiết khấu theo trục căn</span>
-                <div class="avh-ps-mode-toggle">
-                  <button type="button" class="avh-ps-mode-btn active" id="avhAxisAuto">Tự nhảy</button>
-                  <button type="button" class="avh-ps-mode-btn" id="avhAxisManual">Sửa tay</button>
-                </div>
-              </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                <input type="text" id="avhAxisCodeInput" class="avh-ps-input" placeholder="Trục (VD: 08, 12A)" />
-                <div class="avh-ps-input-wrap">
-                  <input type="number" step="0.1" id="avhAxisPctInput" class="avh-ps-input is-num" readonly />
-                  <span class="avh-ps-unit-suffix">%</span>
-                </div>
-              </div>
-              <div class="avh-ps-axis-grid" id="avhAxisChips"></div>
-            </div>
-
-            <button type="button" class="avh-ps-btn-primary" id="avhPtgRunCalcBtn" style="width:100%;height:40px;">
-              <i data-lucide="calculator" style="width:15px;height:15px;"></i>
-              <span>Tính giá & Đồng bộ tất cả các Tab</span>
-            </button>
-          </div>
-
-          <div class="avh-ps-card">
-            <div class="avh-ps-tabs-bar" id="avhPtgTabsBar"></div>
-            <div id="avhPtgSheetPreview" style="overflow:auto;max-height:66vh;border-radius:12px;border:1px solid var(--glass-border-subtle);"></div>
-            <div class="avh-ps-export-bar">
-              <button type="button" class="btn-glass" id="avhPtgPrintBtn">
-                <i data-lucide="printer" style="width:14px;height:14px;"></i>
-                <span>In / Xuất PDF</span>
-              </button>
+            <div class="avh-ps-mode-toggle">
+              <button type="button" class="avh-ps-mode-btn active" id="avhAxisAuto">Tự nhảy</button>
+              <button type="button" class="avh-ps-mode-btn" id="avhAxisManual">Sửa tay</button>
             </div>
           </div>
         </div>
+
+        <div class="avh-ps-sheet-canvas" id="avhPtgSheetPreview"></div>
       </div>
     `;
     document.body.appendChild(el);
@@ -182,6 +158,8 @@
         currentState.axisPct = parseFloat(e.target.value) || 0;
       }
     });
+
+    if (window.lucide) window.lucide.createIcons();
   }
 
   function updateAxisUI() {
@@ -207,64 +185,127 @@
     if (document.activeElement !== codeEl) {
       codeEl.value = currentState.detectedAxis;
     }
-
-    const chipsEl = document.getElementById('avhAxisChips');
-    chipsEl.innerHTML = Object.entries(cfg.axisMap || {}).map(([ax, pct]) => `
-      <div class="avh-ps-axis-chip ${currentState.detectedAxis === ax ? 'active' : ''}" data-ax="${ax}">
-        Trục ${ax}: <strong>${pct}%</strong>
-      </div>
-    `).join('');
-
-    chipsEl.querySelectorAll('.avh-ps-axis-chip').forEach((chip) => {
-      chip.addEventListener('click', () => {
-        currentState.axisMode = 'auto';
-        currentState.detectedAxis = chip.dataset.ax;
-        updateAxisUI();
-      });
-    });
   }
 
-  function renderInputs() {
-    const box = document.getElementById('avhPtgInputsBox');
-    const inputs = currentState.config?.inputs || [];
+  function renderFullInteractiveSheet() {
+    const tabs = currentState.tabsData || [];
+    const toolbar = document.getElementById('avhPtgToolbarRow');
+    const bar = document.getElementById('avhPtgTabsBar');
+    const preview = document.getElementById('avhPtgSheetPreview');
 
-    if (inputs.length === 0) {
-      box.innerHTML = `<div style="font-size:12.5px;color:var(--text-secondary);">
-        Chưa khai báo tọa độ ô ở cột <strong>Cấu hình ô PTG</strong> (hoặc chưa có mục đánh dấu <code>*</code> trên Tab 1).
-      </div>`;
-      updateAxisUI();
+    if (!tabs.length) {
+      toolbar.style.display = 'none';
       return;
     }
 
-    box.innerHTML = inputs.map((item, idx) => {
-      const isNum = item.type === 'currency' || item.type === 'percent';
-      const displayVal = item.type === 'currency' && Number(item.value)
-        ? Number(item.value).toLocaleString('vi-VN')
-        : (item.value ?? '');
+    toolbar.style.display = 'flex';
+    updateAxisUI();
 
-      return `
-        <div class="avh-ps-cell-item">
-          <div class="avh-ps-cell-label-row">
-            <label class="avh-ps-cell-label">${item.label}</label>
-            <span class="avh-ps-cell-coord">Tab 1 • ${item.cell}</span>
-          </div>
-          <div class="avh-ps-input-wrap">
-            <input
-              data-idx="${idx}"
-              type="${item.type === 'percent' ? 'number' : 'text'}"
-              step="any"
-              class="avh-ps-input ${isNum ? 'is-num' : ''}"
-              value="${String(displayVal).replace(/"/g, '&quot;')}"
-            />
-            ${item.type === 'percent' ? '<span class="avh-ps-unit-suffix">%</span>' : ''}
-          </div>
-        </div>
-      `;
-    }).join('');
+    bar.innerHTML = tabs.map((t, idx) => `
+      <button type="button" class="avh-ps-tab-btn ${idx === currentState.activeTabIdx ? 'active' : ''}" data-tidx="${idx}">
+        <span>${t.name}</span>
+      </button>
+    `).join('');
 
-    box.querySelectorAll('input[data-idx]').forEach((inp) => {
+    bar.querySelectorAll('.avh-ps-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentState.activeTabIdx = parseInt(btn.dataset.tidx, 10);
+        renderFullInteractiveSheet();
+      });
+    });
+
+    const activeTab = tabs[currentState.activeTabIdx];
+    const rows = activeTab.rows || [];
+    const merges = activeTab.merges || [];
+
+    // Xây bản đồ vùng gộp ô (Merge) để gộp đúng cột/hàng như file Google Sheets gốc
+    const mergeMasterMap = new Map();
+    const skipCells = new Set();
+    merges.forEach((m) => {
+      mergeMasterMap.set(`${m.r1}_${m.c1}`, { rowSpan: m.rowSpan, colSpan: m.colSpan });
+      for (let rr = m.r1; rr < m.r1 + m.rowSpan; rr++) {
+        for (let cc = m.c1; cc < m.c1 + m.colSpan; cc++) {
+          if (rr !== m.r1 || cc !== m.c1) skipCells.add(`${rr}_${cc}`);
+        }
+      }
+    });
+
+    // Tìm các cột thực sự có nội dung (loại bỏ cột trống hoàn toàn ở rìa phải)
+    let maxUsedCol = 0;
+    rows.forEach((row, rIdx) => {
+      row.forEach((cell, cIdx) => {
+        const hasEditable = currentState.activeTabIdx === 0 && (currentState.config?.inputs || []).some(inp => inp.cell === cell.a1);
+        if (String(cell.val || '').trim() !== '' || hasEditable) {
+          const m = mergeMasterMap.get(`${rIdx}_${cIdx}`);
+          const endCol = cIdx + (m ? m.colSpan - 1 : 0);
+          if (endCol > maxUsedCol) maxUsedCol = endCol;
+        }
+      });
+    });
+
+    const editableMap = new Map();
+    if (currentState.activeTabIdx === 0) {
+      (currentState.config?.inputs || []).forEach((inp, idx) => {
+        editableMap.set(inp.cell, { field: inp, idx });
+      });
+    }
+
+    let html = `<table class="avh-ps-full-table"><tbody>`;
+    rows.forEach((row, rIdx) => {
+      // Kiểm tra hàng có nội dung hoặc nằm trong vùng merge dọc hay không
+      const rowHasContent = row.slice(0, maxUsedCol + 1).some((cell, cIdx) =>
+        !skipCells.has(`${rIdx}_${cIdx}`) && (String(cell.val || '').trim() !== '' || editableMap.has(cell.a1))
+      );
+      if (!rowHasContent) return;
+
+      html += `<tr>`;
+      for (let cIdx = 0; cIdx <= maxUsedCol; cIdx++) {
+        if (skipCells.has(`${rIdx}_${cIdx}`)) continue;
+
+        const cell = row[cIdx];
+        const m = mergeMasterMap.get(`${rIdx}_${cIdx}`);
+        const spanAttrs = `${m && m.rowSpan > 1 ? ` rowspan="${m.rowSpan}"` : ''}${m && m.colSpan > 1 ? ` colspan="${m.colSpan}"` : ''}`;
+        const alignClass = cell.align === 'right' ? 'align-right' : (cell.align === 'center' ? 'align-center' : 'align-left');
+        const boldClass = cell.bold ? 'is-bold' : '';
+        const bgStyle = (cell.bg && cell.bg.toLowerCase() !== '#ffffff') ? `background-color:${cell.bg}22;` : '';
+
+        const editEntry = editableMap.get(cell.a1);
+        if (editEntry) {
+          const f = editEntry.field;
+          const displayVal = f.type === 'currency' && Number(f.value)
+            ? Number(f.value).toLocaleString('vi-VN')
+            : (f.value ?? '');
+          html += `
+            <td${spanAttrs} class="avh-ps-editable-cell ${alignClass}" style="${bgStyle}">
+              <div class="avh-ps-cell-editor-wrap">
+                <input
+                  data-edit-idx="${editEntry.idx}"
+                  type="${f.type === 'percent' ? 'number' : 'text'}"
+                  step="any"
+                  class="avh-ps-cell-input ${f.type !== 'text' ? 'is-num' : ''}"
+                  placeholder="Nhập ${f.label}..."
+                  value="${String(displayVal).replace(/"/g, '&quot;')}"
+                />
+                ${f.type === 'percent' ? '<span class="avh-ps-cell-pct">%</span>' : ''}
+              </div>
+            </td>
+          `;
+        } else {
+          const txt = String(cell.val || '').trim();
+          const autoNum = /^[\d.,]+(\s*(đ|vnđ|%))?$/i.test(txt) ? 'align-right' : alignClass;
+          html += `<td${spanAttrs} class="${autoNum} ${boldClass}" style="${bgStyle}">${txt}</td>`;
+        }
+      }
+      html += `</tr>`;
+    });
+    html += `</tbody></table>`;
+
+    preview.innerHTML = html;
+
+    // Gắn sự kiện nhập liệu trực tiếp ngay trên các ô của Phiếu tính giá
+    preview.querySelectorAll('input[data-edit-idx]').forEach((inp) => {
       inp.addEventListener('input', (e) => {
-        const idx = parseInt(e.target.dataset.idx, 10);
+        const idx = parseInt(e.target.dataset.editIdx, 10);
         const field = currentState.config.inputs[idx];
         if (!field) return;
 
@@ -282,52 +323,14 @@
           }
         }
       });
-    });
 
-    updateAxisUI();
-  }
-
-  function renderTabsAndPreview() {
-    const tabs = currentState.calculatedTabs || currentState.config?.tabs || [];
-    const bar = document.getElementById('avhPtgTabsBar');
-    bar.innerHTML = tabs.map((t, idx) => `
-      <button type="button" class="avh-ps-tab-btn ${idx === currentState.activeTabIdx ? 'active' : ''}" data-tidx="${idx}">
-        <span>${t.name}</span>
-      </button>
-    `).join('');
-
-    bar.querySelectorAll('.avh-ps-tab-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        currentState.activeTabIdx = parseInt(btn.dataset.tidx, 10);
-        renderTabsAndPreview();
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          runBackendCalculation();
+        }
       });
     });
-
-    const preview = document.getElementById('avhPtgSheetPreview');
-    const activeTab = currentState.calculatedTabs?.[currentState.activeTabIdx];
-    if (!activeTab || !activeTab.rows?.length) {
-      preview.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-secondary);font-size:13px;">
-        Nhập thông tin ở cột bên trái rồi bấm <strong>"Tính giá & Đồng bộ tất cả các Tab"</strong>.
-      </div>`;
-      return;
-    }
-
-    const nonEmptyRows = activeTab.rows.filter((r) => r.some((cell) => String(cell || '').trim() !== ''));
-    preview.innerHTML = `
-      <table class="avh-ps-sched-table">
-        <tbody>
-          ${nonEmptyRows.map((row) => `
-            <tr>
-              ${row.map((cell) => {
-                const txt = String(cell || '').trim();
-                const isNum = /^[\d.,]+(\s*(đ|vnđ|%))?$/i.test(txt);
-                return `<td class="${isNum ? 'num' : ''}">${txt}</td>`;
-              }).join('')}
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-    `;
   }
 
   async function runBackendCalculation() {
@@ -335,7 +338,7 @@
     const btn = document.getElementById('avhPtgRunCalcBtn');
     const origHtml = btn.innerHTML;
     btn.disabled = true;
-    btn.innerHTML = `<span>Đang tính công thức từ Google Sheets...</span>`;
+    btn.innerHTML = `<span>Đang tính công thức...</span>`;
 
     try {
       const cellsPayload = {};
@@ -356,15 +359,13 @@
       });
       const data = await res.json();
       if (data.ok) {
-        currentState.calculatedTabs = data.tabs;
-        renderTabsAndPreview();
+        currentState.tabsData = data.tabs;
+        renderFullInteractiveSheet();
       } else {
-        document.getElementById('avhPtgSheetPreview').innerHTML =
-          `<div style="padding:18px;color:#ef4444;font-weight:700;">${data.error || 'Lỗi tính giá.'}</div>`;
+        alert(data.error || 'Lỗi tính giá.');
       }
     } catch (err) {
-      document.getElementById('avhPtgSheetPreview').innerHTML =
-        `<div style="padding:18px;color:#ef4444;font-weight:700;">Lỗi kết nối Apps Script: ${err.message}</div>`;
+      alert('Lỗi kết nối Apps Script: ' + err.message);
     } finally {
       btn.disabled = false;
       btn.innerHTML = origHtml;
@@ -377,40 +378,48 @@
     const slug = getCurrentSlug();
     currentState.slug = slug;
     currentState.activeTabIdx = 0;
-    currentState.calculatedTabs = null;
+    currentState.tabsData = [];
 
     const titleEl = document.getElementById('avhPtgTitle');
     const openLinkEl = document.getElementById('avhPtgOpenSheetLink');
+    const calcBtnEl = document.getElementById('avhPtgRunCalcBtn');
+    const printBtnEl = document.getElementById('avhPtgPrintBtn');
+    const hintEl = document.getElementById('avhPtgEditableHint');
+    const toolbarEl = document.getElementById('avhPtgToolbarRow');
     const previewEl = document.getElementById('avhPtgSheetPreview');
 
-    titleEl.textContent = 'Đang nạp cấu hình PTG...';
+    titleEl.textContent = 'Đang nạp phiếu tính giá...';
     openLinkEl.style.display = 'none';
-    openLinkEl.href = '#';
-    document.getElementById('avhPtgInputsBox').innerHTML = '';
-    previewEl.innerHTML = '';
+    calcBtnEl.style.display = 'none';
+    printBtnEl.style.display = 'none';
+    hintEl.style.display = 'none';
+    toolbarEl.style.display = 'none';
+    previewEl.innerHTML = `<div style="padding:36px;text-align:center;color:var(--text-secondary);font-size:13.5px;">Đang tải biểu mẫu Phiếu tính giá từ Google Sheets...</div>`;
 
     document.getElementById('avhPtgOverlay').classList.add('open');
     document.body.style.overflow = 'hidden';
 
     try {
       const backendUrl = await resolveBackendUrl();
-      if (!backendUrl) {
-        throw new Error('Không tìm thấy URL Google Apps Script của hệ thống.');
-      }
+      if (!backendUrl) throw new Error('Không tìm thấy URL Backend.');
       currentState.backendUrl = backendUrl;
 
       const res = await fetch(`${backendUrl}?action=getPtgConfig&slug=${encodeURIComponent(slug)}&_t=${Date.now()}`);
       const cfg = await res.json();
 
       if (!cfg.ok) {
-        titleEl.textContent = 'Chưa nạp được Phiếu tính giá';
-        previewEl.innerHTML = `<div style="padding:20px;color:#ef4444;font-weight:700;font-size:13px;">${cfg.error || 'Không có dữ liệu PTG cho dự án này.'}</div>`;
+        titleEl.textContent = 'Phiếu tính giá';
+        previewEl.innerHTML = `<div style="padding:36px;text-align:center;color:#ef4444;font-weight:700;font-size:14px;">${cfg.error || 'Dự án chưa hỗ trợ Phiếu tính giá online'}</div>`;
         return;
       }
 
       currentState.config = cfg;
+      currentState.tabsData = cfg.tabs || [];
       titleEl.textContent = cfg.projectName || slug.toUpperCase();
 
+      calcBtnEl.style.display = 'inline-flex';
+      printBtnEl.style.display = 'inline-flex';
+      hintEl.style.display = 'inline-flex';
       if (cfg.ptgUrl) {
         openLinkEl.href = cfg.ptgUrl;
         openLinkEl.style.display = 'inline-flex';
@@ -433,19 +442,15 @@
         currentState.detectedAxis = extractAxis(unitField.value, cfg.axisMap);
       }
 
-      renderInputs();
-      renderTabsAndPreview();
+      renderFullInteractiveSheet();
       if (window.lucide) window.lucide.createIcons();
 
       if (prefill) {
         runBackendCalculation();
       }
     } catch (err) {
-      titleEl.textContent = 'Lỗi kết nối dữ liệu PTG';
-      previewEl.innerHTML = `<div style="padding:20px;color:#ef4444;font-weight:700;font-size:13px;">
-        Chi tiết lỗi: ${err.message}<br/>
-        <span style="font-weight:500;color:var(--text-secondary);">Hãy kiểm tra lại: (1) Đã chọn "Phiên bản mới (New version)" khi Deploy Apps Script chưa; (2) File PTG ở cột O đã được chuyển sang định dạng Google Trang tính và mở quyền Xem chưa.</span>
-      </div>`;
+      titleEl.textContent = 'Phiếu tính giá';
+      previewEl.innerHTML = `<div style="padding:36px;text-align:center;color:#ef4444;font-weight:700;font-size:14px;">Dự án chưa hỗ trợ Phiếu tính giá online</div>`;
     }
   };
 
