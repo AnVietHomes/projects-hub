@@ -1,8 +1,8 @@
 /* ==========================================================================
-   AN VIỆT HOMES - HEADER MORPH, PTG ENGINE & SINGLE-PAGE PRINT STYLES
+   AN VIỆT HOMES - SMOOTH HEADER, COMPACT HIERARCHICAL PTG & 1-PAGE PRINT
    ========================================================================== */
 
-/* 1. Hiệu ứng Header thu gọn mượt thành hộp Liquid Glass bo góc giữa màn hình */
+/* 1. Header thu gọn mượt thành hộp Liquid Glass bo góc giữa màn hình */
 header,
 .topbar,
 .site-header,
@@ -41,7 +41,7 @@ body.dark-mode .avh-header-floating {
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
 }
 
-/* 2. Nút Tính giá trên từng dòng bảng hàng (đồng bộ 100% với nút Copy) */
+/* 2. Nút Tính giá trên từng dòng bảng hàng (đồng bộ với nút Copy) */
 .avh-ps-row-actions {
   display: inline-flex;
   align-items: center;
@@ -80,7 +80,7 @@ body.dark-mode .avh-header-floating {
   font-weight: 700;
 }
 
-/* 3. Modal Phiếu tính giá */
+/* 3. Modal Phiếu tính giá gọn gàng vừa khít nội dung */
 .avh-ps-overlay {
   position: fixed;
   inset: 0;
@@ -91,7 +91,7 @@ body.dark-mode .avh-header-floating {
   display: none;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: 14px;
 }
 
 .avh-ps-overlay.open {
@@ -99,13 +99,14 @@ body.dark-mode .avh-header-floating {
 }
 
 .avh-ps-modal.avh-ps-full-modal {
-  width: 96vw;
-  max-width: 1100px;
-  max-height: 92vh;
-  background: var(--bg-card, #ffffff);
-  color: var(--text-primary, #0f172a);
-  border: 1px solid var(--glass-border-subtle, rgba(148, 163, 184, 0.25));
-  border-radius: 20px;
+  width: fit-content;
+  min-width: min(760px, 96vw);
+  max-width: 96vw;
+  max-height: 93vh;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 18px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
   display: flex;
   flex-direction: column;
@@ -117,21 +118,22 @@ body.dark-mode .avh-header-floating {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 13px 20px;
-  border-bottom: 1px solid var(--glass-border-subtle, rgba(148, 163, 184, 0.2));
+  padding: 11px 18px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
   flex-wrap: wrap;
 }
 
 .avh-ps-head-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   flex-wrap: wrap;
 }
 
 .avh-ps-badge {
-  background: linear-gradient(135deg, #10b981, #2563eb);
-  color: #fff;
+  background: linear-gradient(135deg, #059669, #2563eb);
+  color: #ffffff;
   font-size: 10.5px;
   font-weight: 800;
   letter-spacing: 0.04em;
@@ -141,36 +143,36 @@ body.dark-mode .avh-header-floating {
 
 .avh-ps-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 800;
+  color: #0f172a;
 }
 
 .avh-ps-status-tag {
   font-size: 11.5px;
   font-weight: 700;
-  color: var(--accent-teal, #059669);
-  background: rgba(16, 185, 129, 0.12);
-  border: 1px solid rgba(16, 185, 129, 0.28);
-  padding: 4px 10px;
+  color: #047857;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  padding: 3px 10px;
   border-radius: 999px;
 }
 
 .avh-ps-head-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 /* 4. Thanh chuyển Tab Phương án thanh toán */
 .avh-ps-toolbar-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 9px 20px;
-  border-bottom: 1px solid var(--glass-border-subtle, rgba(148, 163, 184, 0.2));
-  background: rgba(148, 163, 184, 0.06);
+  gap: 8px;
+  padding: 8px 18px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #ffffff;
 }
 
 .avh-ps-tabs-bar {
@@ -181,12 +183,12 @@ body.dark-mode .avh-header-floating {
 }
 
 .avh-ps-tab-btn {
-  height: 30px;
+  height: 29px;
   padding: 0 12px;
   border-radius: 8px;
-  border: 1px solid var(--glass-border-subtle, rgba(148, 163, 184, 0.3));
-  background: transparent;
-  color: var(--text-secondary, #64748b);
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #475569;
   font-family: inherit;
   font-size: 12px;
   font-weight: 700;
@@ -194,43 +196,49 @@ body.dark-mode .avh-header-floating {
   transition: all 0.15s ease;
 }
 
-.avh-ps-tab-btn.active {
-  background: var(--accent-teal, #10b981);
-  border-color: var(--accent-teal, #10b981);
-  color: #fff;
+.avh-ps-tab-btn:hover {
+  border-color: #10b981;
+  color: #047857;
 }
 
-/* 5. Bảng Phiếu tính giá giữ nguyên gộp dòng/gộp cột */
+.avh-ps-tab-btn.active {
+  background: #059669;
+  border-color: #059669;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25);
+}
+
+/* 5. Bảng Phiếu tính giá chặt chẽ, phân cấp chính phụ & màu sắc rõ nét */
 .avh-ps-sheet-canvas {
   flex: 1;
   overflow: auto;
-  padding: 16px 20px 22px;
+  padding: 12px 16px 18px;
+  background: #ffffff;
 }
 
 .avh-ps-full-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
-  background: var(--bg-card, #ffffff);
+  font-size: 12.5px;
+  background: #ffffff;
   table-layout: fixed;
 }
 
 .avh-ps-full-table td {
-  border: 1px solid var(--glass-border-subtle, rgba(148, 163, 184, 0.28));
-  padding: 6px 10px;
-  color: var(--text-primary, #0f172a);
-  line-height: 1.38;
+  border: 1px solid #cbd5e1;
+  padding: 5px 8px;
+  color: #334155;
+  line-height: 1.35;
   vertical-align: middle;
-  word-wrap: break-word;
+  word-break: break-word;
 }
 
-.avh-ps-full-table td.is-bold {
-  font-weight: 800;
-}
-
-.avh-ps-full-table td.align-right {
+.avh-ps-full-table td.is-num-cell {
+  white-space: nowrap;
   text-align: right;
   font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #0f172a;
 }
 
 .avh-ps-full-table td.align-center {
@@ -241,9 +249,82 @@ body.dark-mode .avh-header-floating {
   text-align: left;
 }
 
+.avh-ps-full-table td.is-bold {
+  font-weight: 800;
+  color: #0f172a;
+}
+
+/* Phân cấp từng loại dòng trên phiếu */
+.avh-ps-full-table tr.ptg-row-banner td {
+  background: #e6f4f1;
+  color: #064e3b;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  padding: 7px 10px;
+  border-color: #99f6e4;
+}
+
+.avh-ps-full-table tr.ptg-row-subtitle td {
+  background: #f0fdf4;
+  color: #047857;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 5px 10px;
+}
+
+.avh-ps-full-table tr.ptg-row-section td {
+  background: #f1f5f9;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 6px 9px;
+}
+
+.avh-ps-full-table tr.ptg-row-tablehead td {
+  background: #e2e8f0;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  padding: 6px 7px;
+}
+
+.avh-ps-full-table tr.ptg-row-discount td {
+  background: #fffbeb;
+}
+
+.avh-ps-full-table tr.ptg-row-discount td.is-num-cell {
+  color: #b45309;
+  font-weight: 700;
+}
+
+.avh-ps-full-table tr.ptg-row-subtotal td {
+  background: #f8fafc;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.avh-ps-full-table tr.ptg-row-total td {
+  background: #ecfdf5;
+  color: #064e3b;
+  font-weight: 800;
+  border-top: 1.5px solid #10b981;
+  border-bottom: 1.5px solid #10b981;
+}
+
+.avh-ps-full-table tr.ptg-row-total td.is-num-cell {
+  color: #047857;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+/* Ô nhập liệu viền xanh */
 .avh-ps-editable-cell {
-  padding: 4px 6px !important;
-  background: rgba(16, 185, 129, 0.08) !important;
+  padding: 3px 5px !important;
+  background: #f0fdf4 !important;
 }
 
 .avh-ps-cell-editor-wrap {
@@ -254,21 +335,21 @@ body.dark-mode .avh-header-floating {
 
 .avh-ps-cell-input {
   width: 100%;
-  height: 30px;
-  padding: 0 9px;
-  border-radius: 7px;
-  border: 1.5px solid rgba(16, 185, 129, 0.6);
-  background: var(--bg-primary, #ffffff);
-  color: var(--text-primary, #0f172a);
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1.5px solid #10b981;
+  background: #ffffff;
+  color: #064e3b;
   font-family: inherit;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 12.5px;
+  font-weight: 800;
   outline: none;
 }
 
 .avh-ps-cell-input:focus {
-  border-color: var(--accent-teal, #10b981);
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+  border-color: #047857;
+  box-shadow: 0 0 0 2.5px rgba(16, 185, 129, 0.22);
 }
 
 .avh-ps-cell-input.is-num {
@@ -277,16 +358,16 @@ body.dark-mode .avh-header-floating {
 }
 
 .avh-ps-cell-pct {
-  margin-left: 5px;
-  font-size: 12px;
+  margin-left: 4px;
+  font-size: 11.5px;
   font-weight: 800;
-  color: var(--text-secondary, #64748b);
+  color: #047857;
 }
 
-/* 6. Chế độ In / Xuất PDF: Xóa hoàn toàn trang trắng & gói gọn 1 trang A4 */
+/* 6. Chế độ In / PDF gọn 1 trang A4 */
 @page {
   size: A4 portrait;
-  margin: 7mm;
+  margin: 6mm;
 }
 
 @media print {
@@ -315,6 +396,7 @@ body.dark-mode .avh-header-floating {
   .avh-ps-modal.avh-ps-full-modal {
     position: static !important;
     width: 100% !important;
+    min-width: 100% !important;
     max-width: 100% !important;
     max-height: none !important;
     box-shadow: none !important;
@@ -323,39 +405,31 @@ body.dark-mode .avh-header-floating {
     overflow: visible !important;
   }
 
-  .avh-ps-head {
-    padding: 0 0 6px 0 !important;
-    border-bottom: 1px solid #cbd5e1 !important;
-  }
-
-  .avh-ps-head-actions,
-  .avh-ps-status-tag,
+  .avh-ps-head,
   .avh-ps-toolbar-row {
     display: none !important;
   }
 
   .avh-ps-sheet-canvas {
-    padding: 6px 0 0 0 !important;
+    padding: 0 !important;
     overflow: visible !important;
   }
 
   .avh-ps-full-table {
     width: 100% !important;
-    font-size: 10px !important;
+    font-size: 9.5px !important;
     page-break-inside: avoid !important;
     break-inside: avoid !important;
   }
 
   .avh-ps-full-table td {
-    padding: 3px 6px !important;
-    line-height: 1.25 !important;
-    border-color: #94a3b8 !important;
-    color: #000000 !important;
+    padding: 2.5px 5px !important;
+    line-height: 1.22 !important;
   }
 
   .avh-ps-editable-cell {
     background: #ffffff !important;
-    padding: 2px 6px !important;
+    padding: 2px 5px !important;
   }
 
   .avh-ps-cell-input {
@@ -363,8 +437,8 @@ body.dark-mode .avh-header-floating {
     background: transparent !important;
     height: auto !important;
     padding: 0 !important;
-    font-size: 10px !important;
-    color: #000000 !important;
+    font-size: 9.5px !important;
+    color: #0f172a !important;
     box-shadow: none !important;
   }
 }
