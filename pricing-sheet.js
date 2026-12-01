@@ -380,7 +380,12 @@
     document.body.style.overflow = '';
   }
 
+let injectScheduled = false;
+
   function injectButtons() {
+    injectScheduled = false;
+    let hasNewElements = false;
+
     const topbar = document.querySelector('.detail-topbar');
     if (topbar && !topbar.dataset.avhPtgReady) {
       topbar.dataset.avhPtgReady = '1';
@@ -390,6 +395,7 @@
       btn.innerHTML = `<i data-lucide="calculator" style="width:14px;height:14px;"></i><span>Phiếu tính giá</span>`;
       btn.addEventListener('click', () => window.openProjectPricingSheet(null));
       topbar.appendChild(btn);
+      hasNewElements = true;
     }
 
     document.querySelectorAll('#inventoryPanelInner .inv-table tbody tr').forEach((tr) => {
@@ -424,14 +430,24 @@
       if (copyBtn) wrap.appendChild(copyBtn);
       actionCell.innerHTML = '';
       actionCell.appendChild(wrap);
+      hasNewElements = true;
     });
 
-    if (window.lucide) window.lucide.createIcons();
+    // Chỉ render icon khi thực sự vừa gắn thêm nút mới (tránh lặp vô hạn)
+    if (hasNewElements && window.lucide) {
+      window.lucide.createIcons();
+    }
   }
 
-  const obs = new MutationObserver(() => injectButtons());
+  function scheduleInject() {
+    if (injectScheduled) return;
+    injectScheduled = true;
+    requestAnimationFrame(injectButtons);
+  }
+
+  const obs = new MutationObserver(() => scheduleInject());
   window.addEventListener('DOMContentLoaded', () => {
     obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
-    injectButtons();
+    scheduleInject();
   });
 })();
