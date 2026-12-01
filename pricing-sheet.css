@@ -1,8 +1,47 @@
 /* ==========================================================================
-   AN VIỆT HOMES - PRICING SHEET UI (FULL INTERACTIVE SHEET + ROW BUTTONS)
+   AN VIỆT HOMES - HEADER MORPH, PTG ENGINE & SINGLE-PAGE PRINT STYLES
    ========================================================================== */
 
-/* 1. Cụm nút thao tác trên từng dòng bảng hàng (đồng bộ 100% với nút Copy) */
+/* 1. Hiệu ứng Header thu gọn mượt thành hộp Liquid Glass bo góc giữa màn hình */
+header,
+.topbar,
+.site-header,
+.home-header {
+  transition:
+    max-width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    margin 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.38s ease,
+    box-shadow 0.38s ease,
+    border-color 0.38s ease !important;
+  will-change: max-width, border-radius, transform;
+}
+
+.avh-header-floating {
+  position: sticky !important;
+  top: 10px !important;
+  z-index: 900 !important;
+  max-width: 980px !important;
+  width: calc(100% - 24px) !important;
+  margin: 10px auto !important;
+  padding: 8px 16px !important;
+  border-radius: 22px !important;
+  background: rgba(255, 255, 255, 0.78) !important;
+  backdrop-filter: blur(22px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(185%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.65) !important;
+  box-shadow: 0 12px 34px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
+}
+
+[data-theme="dark"] .avh-header-floating,
+body.dark-mode .avh-header-floating {
+  background: rgba(15, 23, 42, 0.78) !important;
+  border-color: rgba(148, 163, 184, 0.22) !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+/* 2. Nút Tính giá trên từng dòng bảng hàng (đồng bộ 100% với nút Copy) */
 .avh-ps-row-actions {
   display: inline-flex;
   align-items: center;
@@ -41,7 +80,7 @@
   font-weight: 700;
 }
 
-/* 2. Lớp phủ & Khung Modal Phiếu tính giá */
+/* 3. Modal Phiếu tính giá */
 .avh-ps-overlay {
   position: fixed;
   inset: 0;
@@ -61,7 +100,7 @@
 
 .avh-ps-modal.avh-ps-full-modal {
   width: 96vw;
-  max-width: 1120px;
+  max-width: 1100px;
   max-height: 92vh;
   background: var(--bg-card, #ffffff);
   color: var(--text-primary, #0f172a);
@@ -78,7 +117,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 20px;
+  padding: 13px 20px;
   border-bottom: 1px solid var(--glass-border-subtle, rgba(148, 163, 184, 0.2));
   flex-wrap: wrap;
 }
@@ -106,7 +145,7 @@
   font-weight: 800;
 }
 
-.avh-ps-hint-pill {
+.avh-ps-status-tag {
   font-size: 11.5px;
   font-weight: 700;
   color: var(--accent-teal, #059669);
@@ -122,34 +161,14 @@
   gap: 8px;
 }
 
-.avh-ps-btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border: none;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #10b981, #2563eb);
-  color: #fff;
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: opacity 0.15s ease;
-}
-
-.avh-ps-btn-primary:hover {
-  opacity: 0.92;
-}
-
-/* 3. Thanh chuyển Tab & Chiết khấu trục căn */
+/* 4. Thanh chuyển Tab Phương án thanh toán */
 .avh-ps-toolbar-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 20px;
+  padding: 9px 20px;
   border-bottom: 1px solid var(--glass-border-subtle, rgba(148, 163, 184, 0.2));
   background: rgba(148, 163, 184, 0.06);
 }
@@ -172,6 +191,7 @@
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  transition: all 0.15s ease;
 }
 
 .avh-ps-tab-btn.active {
@@ -180,65 +200,11 @@
   color: #fff;
 }
 
-.avh-ps-axis-inline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.avh-ps-inline-mini {
-  height: 30px;
-  border-radius: 8px;
-  border: 1px solid var(--glass-border-subtle, rgba(148, 163, 184, 0.3));
-  background: var(--bg-primary, #f8fafc);
-  color: var(--text-primary, #0f172a);
-  padding: 0 8px;
-  font-size: 12.5px;
-  font-weight: 700;
-}
-
-.avh-ps-input-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.avh-ps-unit-suffix {
-  position: absolute;
-  right: 8px;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--text-secondary, #64748b);
-}
-
-.avh-ps-mode-toggle {
-  display: inline-flex;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 1px solid var(--glass-border-subtle, rgba(148, 163, 184, 0.3));
-}
-
-.avh-ps-mode-btn {
-  height: 28px;
-  padding: 0 8px;
-  border: none;
-  background: transparent;
-  color: var(--text-secondary, #64748b);
-  font-size: 11.5px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.avh-ps-mode-btn.active {
-  background: var(--accent-blue, #2563eb);
-  color: #fff;
-}
-
-/* 4. Bảng Phiếu tính giá 1 trang hoàn chỉnh + Ô nhập trực tiếp */
+/* 5. Bảng Phiếu tính giá giữ nguyên gộp dòng/gộp cột */
 .avh-ps-sheet-canvas {
   flex: 1;
   overflow: auto;
-  padding: 16px 20px 24px;
+  padding: 16px 20px 22px;
 }
 
 .avh-ps-full-table {
@@ -246,14 +212,16 @@
   border-collapse: collapse;
   font-size: 13px;
   background: var(--bg-card, #ffffff);
+  table-layout: fixed;
 }
 
 .avh-ps-full-table td {
-  border: 1px solid var(--glass-border-subtle, rgba(148, 163, 184, 0.25));
-  padding: 7px 10px;
+  border: 1px solid var(--glass-border-subtle, rgba(148, 163, 184, 0.28));
+  padding: 6px 10px;
   color: var(--text-primary, #0f172a);
-  line-height: 1.4;
+  line-height: 1.38;
   vertical-align: middle;
+  word-wrap: break-word;
 }
 
 .avh-ps-full-table td.is-bold {
@@ -286,8 +254,8 @@
 
 .avh-ps-cell-input {
   width: 100%;
-  height: 32px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 9px;
   border-radius: 7px;
   border: 1.5px solid rgba(16, 185, 129, 0.6);
   background: var(--bg-primary, #ffffff);
@@ -309,16 +277,94 @@
 }
 
 .avh-ps-cell-pct {
-  margin-left: 6px;
+  margin-left: 5px;
   font-size: 12px;
   font-weight: 800;
   color: var(--text-secondary, #64748b);
 }
 
+/* 6. Chế độ In / Xuất PDF: Xóa hoàn toàn trang trắng & gói gọn 1 trang A4 */
+@page {
+  size: A4 portrait;
+  margin: 7mm;
+}
+
 @media print {
-  body * { visibility: hidden; }
-  .avh-ps-overlay, .avh-ps-overlay * { visibility: visible; }
-  .avh-ps-overlay { position: static; background: #fff; padding: 0; }
-  .avh-ps-modal.avh-ps-full-modal { box-shadow: none; border: none; max-height: none; width: 100%; }
-  .avh-ps-head-actions, .avh-ps-toolbar-row { display: none !important; }
+  html, body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  body > *:not(#avhPtgOverlay) {
+    display: none !important;
+  }
+
+  #avhPtgOverlay {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    backdrop-filter: none !important;
+  }
+
+  .avh-ps-modal.avh-ps-full-modal {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+  }
+
+  .avh-ps-head {
+    padding: 0 0 6px 0 !important;
+    border-bottom: 1px solid #cbd5e1 !important;
+  }
+
+  .avh-ps-head-actions,
+  .avh-ps-status-tag,
+  .avh-ps-toolbar-row {
+    display: none !important;
+  }
+
+  .avh-ps-sheet-canvas {
+    padding: 6px 0 0 0 !important;
+    overflow: visible !important;
+  }
+
+  .avh-ps-full-table {
+    width: 100% !important;
+    font-size: 10px !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .avh-ps-full-table td {
+    padding: 3px 6px !important;
+    line-height: 1.25 !important;
+    border-color: #94a3b8 !important;
+    color: #000000 !important;
+  }
+
+  .avh-ps-editable-cell {
+    background: #ffffff !important;
+    padding: 2px 6px !important;
+  }
+
+  .avh-ps-cell-input {
+    border: none !important;
+    background: transparent !important;
+    height: auto !important;
+    padding: 0 !important;
+    font-size: 10px !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+  }
 }
