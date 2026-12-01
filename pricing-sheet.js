@@ -1,5 +1,5 @@
 /* ==========================================================================
-   AN VIỆT HOMES - INLINE FULL-SHEET PRICING SHEET CLIENT
+   AN VIỆT HOMES - FAST INLINE PRICING SHEET CLIENT (AUTO-CALC + PNG EXPORT)
    ========================================================================== */
 (() => {
   'use strict';
@@ -37,9 +37,8 @@
     config: null,
     activeTabIdx: 0,
     tabsData: [],
-    axisMode: 'auto',
-    detectedAxis: '',
-    axisPct: 0
+    calcTimer: null,
+    isCalculating: false
   };
 
   function getCurrentSlug() {
@@ -67,18 +66,6 @@
     return isNaN(n) ? 0 : n;
   }
 
-  function extractAxis(unitCode, axisMap) {
-    const raw = String(unitCode || '').trim().toUpperCase();
-    if (!raw) return '';
-    if (axisMap && Object.prototype.hasOwnProperty.call(axisMap, raw)) return raw;
-    const tail = raw.split(/[-./\s]+/).pop() || raw;
-    const m1 = tail.match(/^\d{1,2}(\d{2}[A-Z]?)$/);
-    if (m1) return m1[1];
-    const m2 = tail.match(/^(\d{2}[A-Z]?)$/);
-    if (m2) return m2[1];
-    return '';
-  }
-
   function ensureModal() {
     if (document.getElementById('avhPtgOverlay')) return;
     const el = document.createElement('div');
@@ -90,22 +77,24 @@
           <div class="avh-ps-head-left">
             <span class="avh-ps-badge">PHIẾU TÍNH GIÁ</span>
             <h2 class="avh-ps-title" id="avhPtgTitle">Đang nạp phiếu tính giá...</h2>
-            <span class="avh-ps-hint-pill" id="avhPtgEditableHint" style="display:none;">
-              Nhập trực tiếp vào các ô viền xanh trên phiếu
-            </span>
+            <span class="avh-ps-status-tag" id="avhPtgStatusTag" style="display:none;">Tự động tính khi đổi số</span>
           </div>
           <div class="avh-ps-head-actions">
-            <button type="button" class="avh-ps-btn-primary" id="avhPtgRunCalcBtn" style="display:none;height:36px;padding:0 14px;">
+            <button type="button" class="avh-ps-btn-primary" id="avhPtgRunCalcBtn" style="display:none;height:36px;padding:0 13px;">
               <i data-lucide="calculator" style="width:14px;height:14px;"></i>
-              <span>Tính giá & Cập nhật phiếu</span>
+              <span>Tính ngay</span>
+            </button>
+            <button type="button" class="btn-glass" id="avhPtgDownloadImgBtn" style="display:none;">
+              <i data-lucide="image" style="width:14px;height:14px;"></i>
+              <span>Tải ảnh</span>
             </button>
             <button type="button" class="btn-glass" id="avhPtgPrintBtn" style="display:none;">
               <i data-lucide="printer" style="width:14px;height:14px;"></i>
-              <span>In / Xuất PDF</span>
+              <span>In / PDF</span>
             </button>
             <a id="avhPtgOpenSheetLink" href="#" target="_blank" rel="noopener" class="btn-glass" style="display:none;text-decoration:none;">
               <i data-lucide="external-link" style="width:14px;height:14px;"></i>
-              <span>Mở file gốc</span>
+              <span>File gốc</span>
             </a>
             <button type="button" class="btn-glass icon-only" id="avhPtgCloseBtn" aria-label="Đóng">
               <i data-lucide="x" style="width:16px;height:16px;"></i>
@@ -115,19 +104,6 @@
 
         <div class="avh-ps-toolbar-row" id="avhPtgToolbarRow" style="display:none;">
           <div class="avh-ps-tabs-bar" id="avhPtgTabsBar"></div>
-
-          <div class="avh-ps-axis-inline" id="avhPtgAxisBox" style="display:none;">
-            <span style="font-size:12px;font-weight:800;color:var(--accent-blue);">CK trục căn:</span>
-            <input type="text" id="avhAxisCodeInput" class="avh-ps-inline-mini" placeholder="Trục" style="width:64px;" />
-            <div class="avh-ps-input-wrap" style="width:78px;">
-              <input type="number" step="0.1" id="avhAxisPctInput" class="avh-ps-inline-mini is-num" readonly />
-              <span class="avh-ps-unit-suffix">%</span>
-            </div>
-            <div class="avh-ps-mode-toggle">
-              <button type="button" class="avh-ps-mode-btn active" id="avhAxisAuto">Tự nhảy</button>
-              <button type="button" class="avh-ps-mode-btn" id="avhAxisManual">Sửa tay</button>
-            </div>
-          </div>
         </div>
 
         <div class="avh-ps-sheet-canvas" id="avhPtgSheetPreview"></div>
@@ -138,53 +114,22 @@
     el.addEventListener('click', (e) => { if (e.target === el) closeModal(); });
     document.getElementById('avhPtgCloseBtn').addEventListener('click', closeModal);
     document.getElementById('avhPtgPrintBtn').addEventListener('click', () => window.print());
-    document.getElementById('avhPtgRunCalcBtn').addEventListener('click', runBackendCalculation);
-
-    document.getElementById('avhAxisAuto').addEventListener('click', () => {
-      currentState.axisMode = 'auto';
-      updateAxisUI();
-    });
-    document.getElementById('avhAxisManual').addEventListener('click', () => {
-      currentState.axisMode = 'manual';
-      updateAxisUI();
-      document.getElementById('avhAxisPctInput').focus();
-    });
-    document.getElementById('avhAxisCodeInput').addEventListener('input', (e) => {
-      currentState.detectedAxis = e.target.value.trim().toUpperCase();
-      updateAxisUI();
-    });
-    document.getElementById('avhAxisPctInput').addEventListener('input', (e) => {
-      if (currentState.axisMode === 'manual') {
-        currentState.axisPct = parseFloat(e.target.value) || 0;
-      }
+    document.getElementById('avhPtgDownloadImgBtn').addEventListener('click', downloadSheetAsImage);
+    document.getElementById('avhPtgRunCalcBtn').addEventListener('click', () => {
+      clearTimeout(currentState.calcTimer);
+      runBackendCalculation();
     });
 
     if (window.lucide) window.lucide.createIcons();
   }
 
-  function updateAxisUI() {
-    const cfg = currentState.config;
-    const box = document.getElementById('avhPtgAxisBox');
-    if (!cfg || !cfg.hasAxisTable) {
-      box.style.display = 'none';
-      return;
-    }
-    box.style.display = 'flex';
-    const isAuto = currentState.axisMode === 'auto';
-    document.getElementById('avhAxisAuto').classList.toggle('active', isAuto);
-    document.getElementById('avhAxisManual').classList.toggle('active', !isAuto);
-
-    const pctEl = document.getElementById('avhAxisPctInput');
-    pctEl.readOnly = isAuto;
-    if (isAuto) {
-      currentState.axisPct = cfg.axisMap?.[currentState.detectedAxis] ?? 0;
-    }
-    pctEl.value = currentState.axisPct;
-
-    const codeEl = document.getElementById('avhAxisCodeInput');
-    if (document.activeElement !== codeEl) {
-      codeEl.value = currentState.detectedAxis;
-    }
+  function scheduleAutoCalc(delayMs = 450) {
+    clearTimeout(currentState.calcTimer);
+    const statusTag = document.getElementById('avhPtgStatusTag');
+    if (statusTag) statusTag.textContent = 'Đang cập nhật số liệu...';
+    currentState.calcTimer = setTimeout(() => {
+      runBackendCalculation();
+    }, delayMs);
   }
 
   function renderFullInteractiveSheet() {
@@ -199,8 +144,6 @@
     }
 
     toolbar.style.display = 'flex';
-    updateAxisUI();
-
     bar.innerHTML = tabs.map((t, idx) => `
       <button type="button" class="avh-ps-tab-btn ${idx === currentState.activeTabIdx ? 'active' : ''}" data-tidx="${idx}">
         <span>${t.name}</span>
@@ -292,6 +235,7 @@
 
     preview.innerHTML = html;
 
+    // Nhập đổi số liệu -> tự động tính lại sau 450ms (hoặc Enter lập tức)
     preview.querySelectorAll('input[data-edit-idx]').forEach((inp) => {
       inp.addEventListener('input', (e) => {
         const idx = parseInt(e.target.dataset.editIdx, 10);
@@ -301,21 +245,22 @@
         if (field.type === 'currency') {
           const num = parseCurrencyString(e.target.value);
           field.value = num;
+          const pos = e.target.selectionStart;
           e.target.value = num ? num.toLocaleString('vi-VN') : '';
+          try { e.target.setSelectionRange(e.target.value.length, e.target.value.length); } catch (_) {}
         } else if (field.type === 'percent') {
           field.value = parseFloat(e.target.value) || 0;
         } else {
           field.value = e.target.value;
-          if (field.bind === 'macan' && currentState.config.hasAxisTable) {
-            currentState.detectedAxis = extractAxis(field.value, currentState.config.axisMap);
-            updateAxisUI();
-          }
         }
+
+        scheduleAutoCalc(450);
       });
 
       inp.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
+          clearTimeout(currentState.calcTimer);
           runBackendCalculation();
         }
       });
@@ -323,11 +268,14 @@
   }
 
   async function runBackendCalculation() {
-    if (!currentState.backendUrl) return;
+    if (!currentState.backendUrl || currentState.isCalculating) return;
+    currentState.isCalculating = true;
+
     const btn = document.getElementById('avhPtgRunCalcBtn');
-    const origHtml = btn.innerHTML;
-    btn.disabled = true;
-    btn.innerHTML = `<span>Đang tính công thức...</span>`;
+    const statusTag = document.getElementById('avhPtgStatusTag');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) btn.innerHTML = `<span>Đang tính...</span>`;
+    if (statusTag) statusTag.textContent = 'Đang tính công thức...';
 
     try {
       const cellsPayload = {};
@@ -341,29 +289,136 @@
         body: JSON.stringify({
           action: 'calculatePtg',
           slug: currentState.slug,
-          cells: cellsPayload,
-          axisOverrideCell: currentState.config?.axisOverrideCell || '',
-          axisManualPct: currentState.config?.hasAxisTable ? currentState.axisPct : null
+          hasAxisTable: Boolean(currentState.config?.hasAxisTable),
+          cells: cellsPayload
         })
       });
       const data = await res.json();
       if (data.ok) {
+        // Giữ tiêu điểm ô đang nhập nếu người dùng đang gõ
+        const activeEl = document.activeElement;
+        const activeIdx = activeEl?.dataset?.editIdx;
+
         currentState.tabsData = data.tabs;
         renderFullInteractiveSheet();
-      } else {
-        alert(data.error || 'Lỗi tính giá.');
+
+        if (activeIdx !== undefined) {
+          const nextInp = document.querySelector(`#avhPtgSheetPreview input[data-edit-idx="${activeIdx}"]`);
+          if (nextInp) {
+            nextInp.focus();
+            try { nextInp.setSelectionRange(nextInp.value.length, nextInp.value.length); } catch (_) {}
+          }
+        }
+        if (statusTag) statusTag.textContent = 'Đã cập nhật công thức';
+      } else if (statusTag) {
+        statusTag.textContent = data.error || 'Lỗi tính giá';
       }
     } catch (err) {
-      alert('Lỗi kết nối Apps Script: ' + err.message);
+      if (statusTag) statusTag.textContent = 'Lỗi kết nối';
     } finally {
-      btn.disabled = false;
-      btn.innerHTML = origHtml;
-      if (window.lucide) window.lucide.createIcons();
+      currentState.isCalculating = false;
+      if (btn) {
+        btn.innerHTML = origHtml;
+        if (window.lucide) window.lucide.createIcons();
+      }
     }
+  }
+
+  // Xuất bảng Phiếu tính giá hiện tại thành file ảnh PNG
+  function downloadSheetAsImage() {
+    const activeTab = currentState.tabsData?.[currentState.activeTabIdx];
+    if (!activeTab || !activeTab.rows?.length) return;
+
+    const editableMap = new Map();
+    if (currentState.activeTabIdx === 0) {
+      (currentState.config?.inputs || []).forEach((inp) => {
+        const valStr = inp.type === 'currency' && Number(inp.value)
+          ? Number(inp.value).toLocaleString('vi-VN')
+          : (inp.type === 'percent' ? `${inp.value}%` : String(inp.value ?? ''));
+        editableMap.set(inp.cell, valStr);
+      });
+    }
+
+    const rows = activeTab.rows;
+    const merges = activeTab.merges || [];
+    const mergeMasterMap = new Map();
+    const skipCells = new Set();
+    merges.forEach((m) => {
+      mergeMasterMap.set(`${m.r1}_${m.c1}`, { rowSpan: m.rowSpan, colSpan: m.colSpan });
+      for (let rr = m.r1; rr < m.r1 + m.rowSpan; rr++) {
+        for (let cc = m.c1; cc < m.c1 + m.colSpan; cc++) {
+          if (rr !== m.r1 || cc !== m.c1) skipCells.add(`${rr}_${cc}`);
+        }
+      }
+    });
+
+    const visibleRows = rows.filter((row, rIdx) =>
+      row.some((cell, cIdx) => !skipCells.has(`${rIdx}_${cIdx}`) && (String(cell.val || '').trim() !== '' || editableMap.has(cell.a1)))
+    );
+    if (!visibleRows.length) return;
+
+    const colCount = visibleRows[0].length;
+    const colWidths = Array(colCount).fill(180);
+    if (colCount >= 2) {
+      colWidths[0] = 320;
+      for (let c = 1; c < colCount; c++) colWidths[c] = 190;
+    }
+
+    const rowHeight = 34;
+    const pad = 28;
+    const headerH = 56;
+    const canvas = document.createElement('canvas');
+    const totalW = colWidths.reduce((a, b) => a + b, 0) + pad * 2;
+    const totalH = headerH + visibleRows.length * rowHeight + pad * 2;
+
+    canvas.width = totalW * 2;
+    canvas.height = totalH * 2;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(2, 2);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, totalW, totalH);
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '700 16px Manrope, Arial, sans-serif';
+    ctx.fillText(`${currentState.config?.projectName || 'PHIẾU TÍNH GIÁ'} — ${activeTab.name}`, pad, pad + 20);
+
+    let y = pad + headerH;
+    visibleRows.forEach((row) => {
+      let x = pad;
+      for (let c = 0; c < colCount; c++) {
+        const w = colWidths[c];
+        const cell = row[c] || {};
+        const txt = editableMap.has(cell.a1) ? editableMap.get(cell.a1) : String(cell.val || '').trim();
+
+        ctx.fillStyle = editableMap.has(cell.a1) ? '#ecfdf5' : (cell.bold ? '#f8fafc' : '#ffffff');
+        ctx.fillRect(x, y, w, rowHeight);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, y, w, rowHeight);
+
+        const isNum = /^[\d.,]+(\s*(đ|vnđ|%))?$/i.test(txt) || editableMap.has(cell.a1);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `${cell.bold || editableMap.has(cell.a1) ? '700' : '400'} 12.5px Manrope, Arial, sans-serif`;
+        ctx.textAlign = isNum ? 'right' : 'left';
+        ctx.textBaseline = 'middle';
+        const textX = isNum ? x + w - 10 : x + 10;
+        ctx.fillText(txt.slice(0, 48), textX, y + rowHeight / 2);
+
+        x += w;
+      }
+      y += rowHeight;
+    });
+
+    const link = document.createElement('a');
+    link.download = `Phieu_Tinh_Gia_${currentState.slug || 'du_an'}_${activeTab.name}.png`.replace(/\s+/g, '_');
+    link.href = canvas.toDataURL('image/png');
+    link.click();
   }
 
   window.openProjectPricingSheet = async (prefill = null) => {
     ensureModal();
+    clearTimeout(currentState.calcTimer);
     const slug = getCurrentSlug();
     currentState.slug = slug;
     currentState.activeTabIdx = 0;
@@ -372,18 +427,20 @@
     const titleEl = document.getElementById('avhPtgTitle');
     const openLinkEl = document.getElementById('avhPtgOpenSheetLink');
     const calcBtnEl = document.getElementById('avhPtgRunCalcBtn');
+    const imgBtnEl = document.getElementById('avhPtgDownloadImgBtn');
     const printBtnEl = document.getElementById('avhPtgPrintBtn');
-    const hintEl = document.getElementById('avhPtgEditableHint');
+    const statusTagEl = document.getElementById('avhPtgStatusTag');
     const toolbarEl = document.getElementById('avhPtgToolbarRow');
     const previewEl = document.getElementById('avhPtgSheetPreview');
 
-    titleEl.textContent = 'Đang nạp phiếu tính giá...';
+    titleEl.textContent = 'Đang mở phiếu tính giá...';
     openLinkEl.style.display = 'none';
     calcBtnEl.style.display = 'none';
+    imgBtnEl.style.display = 'none';
     printBtnEl.style.display = 'none';
-    hintEl.style.display = 'none';
+    statusTagEl.style.display = 'none';
     toolbarEl.style.display = 'none';
-    previewEl.innerHTML = `<div style="padding:36px;text-align:center;color:var(--text-secondary);font-size:13.5px;">Đang tải biểu mẫu Phiếu tính giá từ Google Sheets...</div>`;
+    previewEl.innerHTML = `<div style="padding:32px;text-align:center;color:var(--text-secondary);font-size:13px;">Đang tải biểu mẫu...</div>`;
 
     document.getElementById('avhPtgOverlay').classList.add('open');
     document.body.style.overflow = 'hidden';
@@ -393,7 +450,7 @@
       if (!backendUrl) throw new Error('Không tìm thấy URL Backend.');
       currentState.backendUrl = backendUrl;
 
-      const res = await fetch(`${backendUrl}?action=getPtgConfig&slug=${encodeURIComponent(slug)}&_t=${Date.now()}`);
+      const res = await fetch(`${backendUrl}?action=getPtgConfig&slug=${encodeURIComponent(slug)}`);
       const cfg = await res.json();
 
       if (!cfg.ok) {
@@ -407,8 +464,10 @@
       titleEl.textContent = cfg.projectName || slug.toUpperCase();
 
       calcBtnEl.style.display = 'inline-flex';
+      imgBtnEl.style.display = 'inline-flex';
       printBtnEl.style.display = 'inline-flex';
-      hintEl.style.display = 'inline-flex';
+      statusTagEl.style.display = 'inline-flex';
+      statusTagEl.textContent = 'Tự động tính khi đổi số';
       if (cfg.ptgUrl) {
         openLinkEl.href = cfg.ptgUrl;
         openLinkEl.style.display = 'inline-flex';
@@ -426,11 +485,6 @@
         });
       }
 
-      const unitField = cfg.inputs.find((f) => f.bind === 'macan');
-      if (cfg.hasAxisTable && unitField) {
-        currentState.detectedAxis = extractAxis(unitField.value, cfg.axisMap);
-      }
-
       renderFullInteractiveSheet();
       if (window.lucide) window.lucide.createIcons();
 
@@ -444,6 +498,7 @@
   };
 
   function closeModal() {
+    clearTimeout(currentState.calcTimer);
     document.getElementById('avhPtgOverlay')?.classList.remove('open');
     document.body.style.overflow = '';
   }
@@ -513,8 +568,13 @@
   }
 
   const obs = new MutationObserver(() => scheduleInject());
-  window.addEventListener('DOMContentLoaded', () => {
+  const startObserver = () => {
     obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
     scheduleInject();
-  });
+  };
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', startObserver);
+  } else {
+    startObserver();
+  }
 })();
