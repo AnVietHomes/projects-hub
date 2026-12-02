@@ -188,7 +188,18 @@
   }
 
   function parseAreaString(raw) {
-    const n = parseFloat(String(raw || '').replace(/m2|m²/gi, '').trim().replace(',', '.'));
+    let s = String(raw || '').replace(/m2|m²/gi, '').trim();
+    if (!s || s === '—' || s === '-') return 0;
+    // Lấy số đầu tiên nếu chuỗi có dạng "31,61 / 35,20"
+    const m = s.match(/[\d.,]+/);
+    if (!m) return 0;
+    s = m[0];
+    if (s.includes('.') && s.includes(',')) {
+      s = s.replace(/\./g, '').replace(',', '.');
+    } else if (s.includes(',')) {
+      s = s.replace(',', '.');
+    }
+    const n = parseFloat(s);
     return isNaN(n) ? 0 : n;
   }
 
@@ -508,7 +519,8 @@
 
     const classifyBind = (lowTxt) => {
       if (/mã\s*căn/.test(lowTxt)) return 'macan';
-      if (/diện\s*tích/.test(lowTxt)) return 'dientich';
+      if (/diện\s*tích.*tim\s*tường|dt\s*tim\s*tường/.test(lowTxt)) return 'dientich_timtuong';
+      if (/diện\s*tích|dt\s*thông\s*thủy/.test(lowTxt)) return 'dientich';
       if (/loại\s*căn/.test(lowTxt)) return 'loaican';
       if (/giá\s*trị\s*căn\s*hộ.*vat|giá\s*niêm\s*yết/.test(lowTxt)) return 'giaban';
       if (/chiết\s*khấu\s*dành\s*cho\s*căn/.test(lowTxt)) return 'cktruc';
@@ -612,7 +624,9 @@
 
           const isPercent = fmtLow.includes('%');
           const isArea =
-            bind === 'dientich' || (/diện\s*tích|\(m2\)|\(m²\)/.test(low) && !/đơn\s*giá/.test(low));
+            bind === 'dientich' ||
+            bind === 'dientich_timtuong' ||
+            (/diện\s*tích|\(m2\)|\(m²\)/.test(low) && !/đơn\s*giá/.test(low));
           const isNum =
             typeof curVal === 'number' ||
             isArea ||
@@ -693,12 +707,15 @@
 
     // 1. Áp dụng dữ liệu căn hộ từ bảng hàng (nếu mở từ nút "Tính giá") cho tất cả các tab
     if (prefill) {
+      const netArea = Number(prefill.areaNet || prefill.area || 0);
+      const grossArea = Number(prefill.areaGross || 0);
       visibleSheets.forEach((sName) => {
         const list = inputsBySheet[sName] || [];
         list.forEach((inp) => {
           if (inp.bind === 'macan' && prefill.unitCode) inp.value = prefill.unitCode;
           if (inp.bind === 'loaican' && prefill.unitType) inp.value = prefill.unitType;
-          if (inp.bind === 'dientich' && prefill.area > 0) inp.value = prefill.area;
+          if (inp.bind === 'dientich' && netArea > 0) inp.value = netArea;
+          if (inp.bind === 'dientich_timtuong' && grossArea > 0) inp.value = grossArea;
           if (inp.bind === 'giaban' && prefill.price > 0) inp.value = prefill.price;
         });
       });
@@ -1197,8 +1214,18 @@
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2
                   })
+                : f.type === 'percent' && Number(f.value)
+                ? Number(f.value).toLocaleString('vi-VN', {
+                    maximumFractionDigits: 4
+                  })
                 : f.value ?? '';
-            const inputType = f.type === 'percent' || f.type === 'area' ? 'number' : 'text';
+            const isDecimalField = f.type === 'percent' || f.type === 'area';
+            const inputModeAttr =
+              f.type === 'currency'
+                ? ' inputmode="numeric"'
+                : isDecimalField
+                ? ' inputmode="decimal"'
+                : '';
             const isNumCls = f.type !== 'text' ? 'is-num' : '';
 
             html += `
@@ -1206,9 +1233,8 @@
                 <div class="avh-ps-cell-editor-wrap">
                   <input
                     data-edit-idx="${editEntry.idx}"
-                    type="${inputType}"
-                    step="any"
-                    placeholder="${f.type === 'currency' ? '0' : ''}"
+                    type="text"${inputModeAttr}
+                    placeholder="${f.type === 'currency' ? '0' : f.type === 'area' ? '0,00' : ''}"
                     class="avh-ps-cell-input ${isNumCls}"
                     value="${String(displayVal).replace(/"/g, '&quot;')}"
                   />
@@ -1253,16 +1279,17 @@
         const field = activeInputs[idx];
         if (!field) return;
 
+        const rawTyped = String(e.target.value || '');
         if (field.type === 'currency') {
-          const num = parseCurrencyString(e.target.value);
+          const num = parseCurrencyString(rawTyped);
           field.value = num;
           e.target.value = num ? num.toLocaleString('vi-VN') : '';
         } else if (field.type === 'area') {
-          field.value = parseFloat(e.target.value) || 0;
+          field.value = parseAreaString(rawTyped);
         } else if (field.type === 'percent') {
-          field.value = parseFloat(e.target.value) || 0;
+          field.value = parseAreaString(rawTyped);
         } else {
-          field.value = e.target.value;
+          field.value = rawTyped;
         }
 
         applyInputsToHyperFormula(null, field);
@@ -1270,6 +1297,9 @@
 
         const nextInp = preview.querySelector(`input[data-edit-idx="${idx}"]`);
         if (nextInp) {
+          if (field.type === 'area' || field.type === 'percent') {
+            nextInp.value = rawTyped;
+          }
           nextInp.focus();
           try {
             nextInp.setSelectionRange(nextInp.value.length, nextInp.value.length);
@@ -1557,13 +1587,35 @@
       if (slug) loadProjectWorkbook(slug).catch(() => {});
     }
 
+    const invTable = document.querySelector('#inventoryPanelInner .inv-table');
+    const thTexts = invTable
+      ? Array.from(invTable.querySelectorAll('thead th')).map((th) =>
+          String(th.textContent || '').trim().toLowerCase()
+        )
+      : [];
+
+    const findColByHeader = (patterns, fallbackIdx) => {
+      const idx = thTexts.findIndex((h) => patterns.some((p) => p.test(h)));
+      return idx >= 0 ? idx : fallbackIdx;
+    };
+
     document.querySelectorAll('#inventoryPanelInner .inv-table tbody tr').forEach((tr) => {
       if (tr.dataset.avhPtgRowReady) return;
       const cells = tr.querySelectorAll('td');
       if (cells.length < 9) return;
       tr.dataset.avhPtgRowReady = '1';
 
-      const actionCell = cells[8];
+      const isTenCols = cells.length >= 10;
+      const idxCode = findColByHeader([/mã\s*căn/], 0);
+      const idxZone = findColByHeader([/phân\s*khu/, /tòa/], 1);
+      const idxFloor = findColByHeader([/tầng/], 2);
+      const idxType = findColByHeader([/loại\s*căn/], 3);
+      const idxAreaNet = findColByHeader([/thông\s*thủy/, /diện\s*tích/], 4);
+      const idxAreaGross = findColByHeader([/tim\s*tường/], isTenCols ? 5 : -1);
+      const idxDir = findColByHeader([/hướng/, /view/], isTenCols ? 6 : 5);
+      const idxPrice = findColByHeader([/giá/], isTenCols ? 7 : 6);
+      const actionCell = cells[cells.length - 1];
+
       const copyBtn = actionCell.querySelector('.unit-copy-btn');
       const wrap = document.createElement('div');
       wrap.className = 'avh-ps-row-actions';
@@ -1574,14 +1626,18 @@
       calcBtn.innerHTML = `<i data-lucide="calculator" style="width:11px;height:11px;"></i><span>Tính giá</span>`;
       calcBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        const areaNetVal = parseAreaString(cells[idxAreaNet]?.textContent || '');
+        const areaGrossVal = idxAreaGross >= 0 ? parseAreaString(cells[idxAreaGross]?.textContent || '') : 0;
         window.openProjectPricingSheet({
-          unitCode: cells[0]?.textContent.trim() || '',
-          zone: cells[1]?.textContent.trim() || '',
-          floor: cells[2]?.textContent.trim() || '',
-          unitType: cells[3]?.textContent.trim() || '',
-          area: parseAreaString(cells[4]?.textContent || ''),
-          direction: cells[5]?.textContent.trim() || '',
-          price: parseCurrencyString(cells[6]?.textContent || '')
+          unitCode: cells[idxCode]?.textContent.trim() || '',
+          zone: cells[idxZone]?.textContent.trim() || '',
+          floor: cells[idxFloor]?.textContent.trim() || '',
+          unitType: cells[idxType]?.textContent.trim() || '',
+          area: areaNetVal || areaGrossVal,
+          areaNet: areaNetVal,
+          areaGross: areaGrossVal,
+          direction: cells[idxDir]?.textContent.trim() || '',
+          price: parseCurrencyString(cells[idxPrice]?.textContent || '')
         });
       });
 
