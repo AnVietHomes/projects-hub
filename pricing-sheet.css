@@ -201,7 +201,7 @@
   vertical-align: middle;
 }
 
-/* Chỉ giữ không xuống dòng cho ô thực sự là số hoặc ngày DD/MM/YYYY */
+/* Chỉ giữ không xuống dòng trên màn hình lớn (> 1040px) */
 .avh-ps-full-table td.is-num-cell {
   white-space: nowrap !important;
   word-break: normal !important;
@@ -262,7 +262,7 @@
   color: #ffffff;
 }
 
-/* Hàng tiêu đề nhóm / tiêu đề cột đợt thanh toán tô màu sáng-trung trong Excel (vd: #66CCFF ở Radisson, #DEEAF6 ở Aria/Prima Bay) */
+/* Hàng tiêu đề nhóm / tiêu đề cột đợt thanh toán tô màu sáng-trung trong Excel */
 .avh-ps-full-table tr.ptg-row-tablehead td {
   background: #dff2ef;
   color: #064e3b;
@@ -272,7 +272,7 @@
   border-color: #b7e4dc;
 }
 
-/* Các hàng chỉ tiêu tổng hợp được bôi màu nền trong Excel (vd: #DEEAF6 ở Aria/Prima Bay, #CCFFFF ở Radisson) */
+/* Các hàng chỉ tiêu tổng hợp được bôi màu nền trong Excel */
 .avh-ps-full-table tr.ptg-row-highlight td {
   background: #ecf8f6;
   color: #0f172a;
@@ -284,7 +284,7 @@
   font-weight: 800;
 }
 
-/* Hàng TỔNG cuối bảng đợt thanh toán (khi có bôi màu trong Excel) */
+/* Hàng TỔNG cuối bảng đợt thanh toán */
 .avh-ps-full-table tr.ptg-row-total td {
   background: #d7f3ec;
   color: #064e3b;
@@ -361,7 +361,109 @@
   color: #0f766e;
 }
 
-/* 6. Chế độ In / PDF gọn 1 trang A4 */
+/* 6. Co giãn mượt mà theo tỷ lệ màn hình cho mọi thiết bị <= 1040px */
+@media screen and (max-width: 1040px) {
+  .avh-ps-overlay {
+    padding: clamp(4px, 1.2vw, 12px);
+  }
+
+  .avh-ps-modal.avh-ps-full-modal {
+    width: 98vw;
+    max-height: 94vh;
+    border-radius: clamp(12px, 1.6vw, 18px);
+  }
+
+  .avh-ps-head {
+    padding: clamp(7px, 1.1vw, 11px) clamp(10px, 1.6vw, 18px);
+    gap: 8px;
+  }
+
+  .avh-ps-title {
+    font-size: clamp(13px, 1.6vw, 15.5px);
+  }
+
+  .avh-ps-toolbar-row {
+    padding: clamp(6px, 0.9vw, 8px) clamp(10px, 1.6vw, 18px);
+  }
+
+  .avh-ps-tab-btn {
+    height: clamp(24px, 3vw, 29px);
+    padding: 0 clamp(8px, 1.2vw, 12px);
+    font-size: clamp(10.5px, 1.25vw, 12px);
+  }
+
+  .avh-ps-sheet-canvas {
+    padding: clamp(6px, 1.2vw, 12px) clamp(6px, 1.5vw, 16px) 14px;
+  }
+
+  .avh-ps-full-table {
+    font-size: clamp(8.5px, 1.25vw, 12.5px);
+  }
+
+  .avh-ps-full-table td {
+    padding: clamp(3px, 0.55vw, 6px) clamp(3px, 0.75vw, 9px);
+    line-height: 1.28;
+  }
+
+  /* Tắt hoàn toàn nowrap từ 1040px trở xuống & thu nhỏ chữ số mượt theo màn hình */
+  .avh-ps-full-table td.is-num-cell {
+    font-size: clamp(7.5px, 1.15vw, 12.5px);
+    letter-spacing: -0.025em;
+    white-space: normal !important;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+  }
+
+  .avh-ps-full-table tr.ptg-row-banner td {
+    font-size: clamp(10.5px, 1.45vw, 14px);
+    padding: clamp(4px, 0.7vw, 7px) clamp(6px, 1vw, 10px);
+  }
+
+  .avh-ps-full-table tr.ptg-row-subtitle td,
+  .avh-ps-full-table tr.ptg-row-section td,
+  .avh-ps-full-table tr.ptg-row-tablehead td {
+    font-size: clamp(8.5px, 1.2vw, 12px);
+    padding: clamp(3.5px, 0.6vw, 6px) clamp(4px, 0.8vw, 9px);
+  }
+
+  .avh-ps-full-table tr.ptg-row-total td.is-num-cell {
+    font-size: clamp(8px, 1.2vw, 13px);
+  }
+
+  .avh-ps-editable-cell {
+    padding: 2px 3px !important;
+  }
+
+  .avh-ps-cell-input,
+  .avh-ps-cell-select {
+    height: clamp(22px, 2.8vw, 27px);
+    padding: 0 clamp(4px, 0.8vw, 8px);
+    font-size: clamp(9px, 1.25vw, 12.5px);
+    border-width: 1px;
+  }
+
+  .avh-ps-cell-select {
+    padding-right: 16px;
+  }
+
+  .avh-ps-cell-pct {
+    margin-left: 2px;
+    font-size: clamp(8.5px, 1.15vw, 11.5px);
+  }
+}
+
+@media screen and (max-width: 640px) {
+  .avh-ps-status-tag {
+    display: none;
+  }
+
+  .avh-ps-head-actions .btn-glass {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+}
+
+/* 7. Chế độ In / PDF gọn 1 trang A4 */
 @page {
   size: A4 portrait;
   margin: 6mm;
