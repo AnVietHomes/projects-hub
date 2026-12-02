@@ -9,6 +9,7 @@
 
   const workbookCache = new Map();
   let libsPromise = null;
+  let cachedAvhLogoPromise = null;
 
   let currentState = {
     slug: '',
@@ -22,6 +23,22 @@
     axisRules: [],
     axisCellsBySheet: {}
   };
+
+  function normalizeDisplayText(raw) {
+    return String(raw ?? '')
+      .replace(/\u00A0/g, ' ')
+      .replace(/\r\n/g, '\n')
+      .replace(/[ \t]+/g, ' ')
+      .replace(/ *\n */g, '\n')
+      .trim();
+  }
+
+  function escapeHtmlText(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
 
   // ========================================================================
   // 1. NẠP THƯ VIỆN EXCEL + HYPERFORMULA
@@ -190,7 +207,6 @@
   function parseAreaString(raw) {
     let s = String(raw || '').replace(/m2|m²/gi, '').trim();
     if (!s || s === '—' || s === '-') return 0;
-    // Lấy số đầu tiên nếu chuỗi có dạng "31,61 / 35,20"
     const m = s.match(/[\d.,]+/);
     if (!m) return 0;
     s = m[0];
@@ -340,7 +356,6 @@
   }
 
   function extractDropdownOptionsForCell(wb, ws, a1, r, c) {
-    // 1. Kiểm tra Data Validation gốc của Excel (nếu có)
     const dvs = ws['!dataValidation'] || [];
     for (const dv of dvs) {
       if (dv.type && dv.type !== 'list') continue;
@@ -362,7 +377,6 @@
       }
     }
 
-    // 2. Quét công thức VLOOKUP(a1, range, ...) trong cùng sheet để lấy danh sách tra cứu chuẩn
     if (!ws['!ref']) return [];
     const sheetRange = window.XLSX.utils.decode_range(ws['!ref']);
     const escapedA1 = a1.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -392,9 +406,7 @@
   function normalizeExcelFormula(rawFormula) {
     let f = String(rawFormula || '').trim();
     if (!f) return '';
-    // Loại bỏ tiền tố _xlfn. / _xlws. để HyperFormula tính chuẩn các hàm mới
     f = f.replace(/_xl(?:fn|ws)\./gi, '');
-    // Bọc VLOOKUP cấp ngoài cùng bằng IFERROR(..., 0) để tránh #N/A làm sập dây chuyền khi ô chọn trống
     if (/^VLOOKUP\s*\(/i.test(f)) {
       f = `IFERROR(${f}, 0)`;
     }
@@ -430,7 +442,6 @@
       cellDates: true
     });
 
-    // Lọc bỏ sheet ẩn (Hidden = 1 hoặc 2 trong wb.Workbook.Sheets) và sheet dữ liệu phụ
     const hiddenSheets = new Set(
       (wb.Workbook && Array.isArray(wb.Workbook.Sheets) ? wb.Workbook.Sheets : [])
         .filter((s) => s && s.Hidden && Number(s.Hidden) !== 0)
@@ -464,7 +475,7 @@
           } else if (cell.v instanceof Date) {
             rowArr.push(dateToExcelSerial(cell.v));
           } else if (typeof cell.v === 'string') {
-            rowArr.push(cell.v.trim());
+            rowArr.push(normalizeDisplayText(cell.v));
           } else {
             rowArr.push(cell.v !== undefined ? cell.v : null);
           }
@@ -500,7 +511,6 @@
       return m ? { r: m.s.r, c: m.s.c, colSpan: m.e.c - m.s.c + 1 } : { r, c, colSpan: 1 };
     };
 
-    // Xác định ranh giới cột bảng tham chiếu bên phải (vd cột J "* Tự điền thông tin")
     let refTableStartCol = maxC + 1;
     for (let r = 0; r <= Math.min(maxR, 25); r++) {
       for (let c = 2; c <= maxC; c++) {
@@ -529,7 +539,6 @@
     };
 
     for (let r = 0; r <= maxR; r++) {
-      // Kiểm tra xem cột A hoặc cột B có đánh dấu * cho cả dòng không (mẫu Aria, Prima Bay, Radisson)
       let rowHasStarMarker = false;
       for (let mc = 0; mc <= 1; mc++) {
         const markCell = ws[window.XLSX.utils.encode_cell({ r, c: mc })];
@@ -549,9 +558,7 @@
         const bind = classifyBind(low);
         const isLabelStar = rawTxt.includes('*');
 
-        // Chỉ xét các dòng có dấu * ở cột B, dấu * trong nhãn, hoặc khớp từ khóa trường nhập liệu
         if (!rowHasStarMarker && !isLabelStar && !bind) continue;
-        // Bỏ qua các ô text dài giải thích ở cột diễn giải nếu không phải nhãn trường
         if (c >= 4 && !isLabelStar && bind !== 'ngaycoc') continue;
 
         const m = findMergeMaster(r, c);
@@ -577,7 +584,6 @@
           break;
         }
 
-        // Tìm ô giá trị không chứa công thức đầu tiên nằm sau cột nhãn trên cùng hàng
         for (let vc = startSearchCol; vc < refTableStartCol; vc++) {
           const valMaster = findMergeMaster(r, vc);
           if (valMaster.r !== r) continue;
@@ -606,10 +612,8 @@
               curVal >= 35000 &&
               curVal <= 65000);
 
-          // Nếu là dòng Đặt cọc nhưng ô này không phải ô ngày tháng (vd ô diễn giải text dài), bỏ qua để tìm đúng ô ngày E27
           if (bind === 'ngaycoc' && !isDateCell && !rowHasStarMarker) continue;
 
-          // Nếu dòng có dấu * ở cột B, tránh nhận nhầm ô text giải thích dài ở cột giữa (như cột E diễn giải) là ô input
           if (
             rowHasStarMarker &&
             !dropdownOpts.length &&
@@ -682,7 +686,6 @@
     if (inp.type === 'percent') {
       writeVal = (Number(inp.value) || 0) / 100;
     } else if (inp.type === 'currency' || inp.type === 'area') {
-      // Luôn truyền số 0 thay vì "" khi ô số bỏ trống để không gây lỗi #VALUE! dây chuyền
       writeVal = inp.value === '' || inp.value === null || inp.value === undefined ? 0 : Number(inp.value) || 0;
     } else if (inp.type === 'date') {
       const serial = isoDateToExcelSerial(inp.value);
@@ -705,7 +708,6 @@
     } = currentState;
     if (!wb || !hf) return;
 
-    // 1. Áp dụng dữ liệu căn hộ từ bảng hàng (nếu mở từ nút "Tính giá") cho tất cả các tab
     if (prefill) {
       const netArea = Number(prefill.areaNet || prefill.area || 0);
       const grossArea = Number(prefill.areaGross || 0);
@@ -721,7 +723,6 @@
       });
     }
 
-    // 2. Đồng bộ giá trị vừa sửa trên tab hiện tại sang các tab phương án thanh toán khác
     if (editedField) {
       const normLabel = editedField.label.toLowerCase().replace(/\s+/g, ' ').trim();
       visibleSheets.forEach((sName) => {
@@ -740,7 +741,6 @@
       });
     }
 
-    // 3. Ghi toàn bộ giá trị input vào HyperFormula & cập nhật chiết khấu trục căn
     visibleSheets.forEach((sName) => {
       const list = inputsBySheet[sName] || [];
       let sheetUnitCode = '';
@@ -785,18 +785,17 @@
   }
 
   // ========================================================================
-  // 7. ĐỊNH DẠNG SỐ / NGÀY THÁNG, CẮT CỘT THỪA & TÍNH ĐỘ RỘNG CỘT THÔNG MINH
+  // 7. ĐỊNH DẠNG SỐ / NGÀY THÁNG, NHẬN DIỆN MÀU EXCEL & ĐỒNG BỘ CỘT CÁC TAB
   // ========================================================================
   function formatCellDisplay(val, numFmt, isDateCol = false, isAreaRow = false) {
     if (val === null || val === undefined || val === '') return '';
     if (typeof val !== 'number' || isNaN(val)) {
-      const s = String(val);
+      const s = normalizeDisplayText(val);
       return s.startsWith('#') ? '—' : s;
     }
 
     const fmt = String(numFmt || '').toLowerCase();
 
-    // Diện tích (m2 / m²): luôn định dạng số thập phân 2 chữ số, không dính ký tự ₫
     if (isAreaRow) {
       return val.toLocaleString('vi-VN', {
         minimumFractionDigits: 2,
@@ -804,7 +803,6 @@
       });
     }
 
-    // Nhận diện định dạng ngày của Excel (ví dụ 46185 -> 12/06/2026)
     if (
       (isDateCol || (/[dmy]/.test(fmt) && !fmt.includes('0') && !fmt.includes('#'))) &&
       val >= 35000 &&
@@ -822,30 +820,124 @@
     return Math.round(val).toLocaleString('vi-VN');
   }
 
-  function classifyRowSemantic(texts, rIdx) {
-    const joined = texts.join(' ').trim().toLowerCase();
-    if (rIdx === 0 || joined.includes('phiếu tính giá')) return 'ptg-row-banner';
-    if (rIdx === 1) return 'ptg-row-subtitle';
-    if (
-      /^(thông tin căn hộ|thông tin giá trị căn hộ|các đợt thanh toán|tiến độ thanh toán dự kiến)$/i.test(
-        joined
-      )
-    ) {
-      return 'ptg-row-section';
-    }
-    if (joined.includes('đợt') && (joined.includes('tỷ lệ') || joined.includes('ngày tt'))) {
-      return 'ptg-row-tablehead';
-    }
-    if (/^(tổng giá trị hđ|tổng cộng|tổng)(\b|$)/i.test(joined) || joined.includes('tổng giá trị hđ')) {
-      return 'ptg-row-total';
-    }
-    if (joined.includes('giá trị căn hộ sau ck')) {
-      return 'ptg-row-subtotal';
-    }
-    if (joined.includes('chiết khấu') || joined.includes('ưu đãi')) {
-      return 'ptg-row-discount';
+  // ========================================================================
+  // NHẬN DIỆN HÀNG BÔI MÀU TỪ EXCEL & ĐỒNG BỘ TONE GIAO DIỆN WEB
+  // ========================================================================
+  function extractCellFillHex(rawCell) {
+    if (!rawCell || !rawCell.s) return '';
+    const st = rawCell.s;
+    const pat = String(st.patternType || '').toLowerCase();
+    if (pat === 'none' || pat === 'gray125') return '';
+
+    const fg = st.fgColor;
+    if (!fg) return '';
+
+    // Bỏ qua theme 0 (màu trắng lt1 mặc định trong Excel) & indexed 64 (tự động)
+    if (fg.theme !== undefined && Number(fg.theme) === 0 && !fg.rgb) return '';
+    if (fg.indexed !== undefined && Number(fg.indexed) === 64 && !fg.rgb) return '';
+
+    if (fg.rgb) {
+      const hex = String(fg.rgb).replace(/^#/, '').slice(-6).toUpperCase();
+      if (/^[0-9A-F]{6}$/.test(hex)) {
+        // Bỏ qua nền trắng hoặc gần trắng (FFFFFF, F8FAFC...)
+        const r = parseInt(hex.slice(0, 2), 16);
+        const g = parseInt(hex.slice(2, 4), 16);
+        const b = parseInt(hex.slice(4, 6), 16);
+        if (r >= 248 && g >= 248 && b >= 248) return '';
+        return hex;
+      }
     }
     return '';
+  }
+
+  function isSingleCellHighlightOnly(hex) {
+    if (!hex) return false;
+    // Các màu đánh dấu ô đơn lẻ (vàng kiểm tra công thức FFFF00 hoặc xám ô trống D8D8D8)
+    return hex === 'FFFF00' || hex === 'D8D8D8' || hex === 'D9D9D9' || hex === 'BFBFBF';
+  }
+
+  function isGrayMutedCellFill(hex) {
+    return hex === 'D8D8D8' || hex === 'D9D9D9' || hex === 'BFBFBF';
+  }
+
+  function detectRowExcelFill(ws, r, minCol, maxCol, merges) {
+    const colorCounts = new Map();
+    let labelColHex = '';
+
+    for (let c = minCol; c <= maxCol; c++) {
+      // Nếu ô nằm trong vùng merge ngang, lấy style từ ô gốc bên trái của merge
+      const mg = merges.find((m) => r >= m.s.r && r <= m.e.r && c >= m.s.c && c <= m.e.c);
+      const srcR = mg ? mg.s.r : r;
+      const srcC = mg ? mg.s.c : c;
+      const a1 = window.XLSX.utils.encode_cell({ r: srcR, c: srcC });
+      const hex = extractCellFillHex(ws[a1]);
+
+      if (c === minCol) {
+        labelColHex = hex;
+      }
+      if (hex) {
+        colorCounts.set(hex, (colorCounts.get(hex) || 0) + 1);
+      }
+    }
+
+    // Ưu tiên màu nền của cột nhãn bên trái (nếu không phải màu đánh dấu ô đơn lẻ)
+    if (labelColHex && !isSingleCellHighlightOnly(labelColHex)) {
+      return labelColHex;
+    }
+
+    // Hoặc nếu có >= 2 cột trong hàng cùng bôi một màu (kể cả khi cột đầu merge)
+    let bestHex = '';
+    let bestCount = 0;
+    for (const [hex, cnt] of colorCounts.entries()) {
+      if (isSingleCellHighlightOnly(hex)) continue;
+      if (cnt >= 2 && cnt > bestCount) {
+        bestHex = hex;
+        bestCount = cnt;
+      }
+    }
+    return bestHex;
+  }
+
+  function classifyRowByExcelStyle(texts, rIdx, rowFillHex) {
+    const joined = texts.join(' ').trim().toLowerCase();
+
+    if (rIdx === 0 || joined.includes('phiếu tính giá')) {
+      return 'ptg-row-banner';
+    }
+    if (rIdx === 1 && !rowFillHex) {
+      return 'ptg-row-subtitle';
+    }
+
+    // Không bôi màu trong Excel -> giữ nền trắng sạch trên web
+    if (!rowFillHex) {
+      return '';
+    }
+
+    const r = parseInt(rowFillHex.slice(0, 2), 16);
+    const g = parseInt(rowFillHex.slice(2, 4), 16);
+    const b = parseInt(rowFillHex.slice(4, 6), 16);
+    const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+
+    // 1. Hàng tô nền đậm trong Excel (vd: #036F7B ở Aria / Prima Bay)
+    if (luminance < 145) {
+      return 'ptg-row-section';
+    }
+
+    // 2. Hàng tiêu đề nhóm / tiêu đề bảng tô màu trung bình-sáng (vd: #66CCFF ở Radisson hoặc hàng header Đợt | Tỷ lệ...)
+    const isPaymentTableHeader =
+      (joined.includes('đợt') || joined.includes('các đợt thanh toán')) &&
+      (joined.includes('tỷ lệ') || joined.includes('ngày tt') || joined.includes('ngày thanh toán'));
+    if (luminance < 195 || isPaymentTableHeader) {
+      return 'ptg-row-tablehead';
+    }
+
+    // 3. Hàng TỔNG cuối bảng đợt thanh toán có bôi màu (vd: #DEEAF6 ở hàng TỔNG Aria / Prima Bay)
+    if (rIdx >= 20 && /^tổng(\s+cộng)?(\b|$)/i.test(joined)) {
+      return 'ptg-row-total';
+    }
+
+    // 4. Các hàng tổng hợp / chỉ tiêu quan trọng được bôi màu nền sáng trong Excel (vd: #DEEAF6, #CCFFFF)
+    return 'ptg-row-highlight';
   }
 
   function buildSheetViewModel(sheetName) {
@@ -888,9 +980,7 @@
     // Cắt cột số ngày phụ trợ nằm sau cột "Tiến độ thanh toán"
     for (let r = 0; r <= Math.min(rawMaxR, 45); r++) {
       for (let c = minCol; c <= maxCol; c++) {
-        const v = String(hf.getCellValue({ sheet: sheetId, row: r, col: c }) || '')
-          .trim()
-          .toLowerCase();
+        const v = normalizeDisplayText(hf.getCellValue({ sheet: sheetId, row: r, col: c })).toLowerCase();
         if (v === 'tiến độ thanh toán' || v === 'diễn giải tiến độ') {
           const m = (ws['!merges'] || []).find(
             (mg) => r >= mg.s.r && r <= mg.e.r && c >= mg.s.c && c <= mg.e.c
@@ -933,9 +1023,7 @@
     const dateCols = new Set();
     for (let r = 0; r <= Math.min(maxRow, 45); r++) {
       for (let c = minCol; c <= maxCol; c++) {
-        const v = String(hf.getCellValue({ sheet: sheetId, row: r, col: c }) || '')
-          .trim()
-          .toLowerCase();
+        const v = normalizeDisplayText(hf.getCellValue({ sheet: sheetId, row: r, col: c })).toLowerCase();
         if (v.includes('ngày tt') || v.includes('ngày thanh toán')) {
           dateCols.add(c);
         }
@@ -943,7 +1031,8 @@
     }
 
     // 4. Quy đổi tọa độ Merge theo (minCol..maxCol)
-    const merges = (ws['!merges'] || [])
+    const rawMerges = ws['!merges'] || [];
+    const merges = rawMerges
       .filter((m) => m.s.r <= maxRow && m.e.c >= minCol && m.s.c <= maxCol)
       .map((m) => {
         const r1 = m.s.r;
@@ -964,90 +1053,83 @@
     const rows = [];
 
     for (let r = 0; r <= maxRow; r++) {
-      // Kiểm tra nhãn dòng để nhận diện dòng Diện tích (m2 / m²)
       let rowLabelJoined = '';
       for (let c = minCol; c <= maxCol; c++) {
         const v = hf.getCellValue({ sheet: sheetId, row: r, col: c });
-        if (typeof v === 'string') rowLabelJoined += ' ' + v;
+        if (typeof v === 'string') rowLabelJoined += ' ' + normalizeDisplayText(v);
       }
       const lowRowLabel = rowLabelJoined.toLowerCase();
       const isAreaRow =
         (/diện\s*tích|\(m2\)|\(m²\)/.test(lowRowLabel) && !/đơn\s*giá/.test(lowRowLabel));
 
+      const rowFillHex = detectRowExcelFill(ws, r, minCol, maxCol, rawMerges);
       const rowCells = [];
       const rowTexts = [];
+
       for (let c = minCol; c <= maxCol; c++) {
         const a1 = window.XLSX.utils.encode_cell({ r, c });
         const rawCell = ws[a1];
         const rawVal = hf.getCellValue({ sheet: sheetId, row: r, col: c });
-        const isDate = dateCols.has(c);
+        const isNumericVal = typeof rawVal === 'number' && !isNaN(rawVal);
+        const isDate = isNumericVal && dateCols.has(c);
         const formatted = formatCellDisplay(rawVal, rawCell && rawCell.z, isDate, isAreaRow);
         const cleanVal = formatted.trim().startsWith('*') ? '' : formatted;
         const isBold =
           Boolean(rawCell && rawCell.s && rawCell.s.font && rawCell.s.font.bold) || r <= 2;
 
+        const mg = rawMerges.find((m) => r >= m.s.r && r <= m.e.r && c >= m.s.c && c <= m.e.c);
+        const styleA1 = mg
+          ? window.XLSX.utils.encode_cell({ r: mg.s.r, c: mg.s.c })
+          : a1;
+        const cellFillHex = extractCellFillHex(ws[styleA1]);
+        const isMuted = isGrayMutedCellFill(cellFillHex);
+
         rowTexts.push(cleanVal);
         rowCells.push({
           a1,
           val: cleanVal,
-          isNum: typeof rawVal === 'number' || isDate,
-          bold: isBold
+          isNum: isNumericVal,
+          bold: isBold,
+          isMuted
         });
       }
+
       rows.push({
         cells: rowCells,
-        rowClass: classifyRowSemantic(rowTexts, r)
+        rowClass: classifyRowByExcelStyle(rowTexts, r, rowFillHex)
       });
     }
 
-    // 5. Tính độ rộng tối ưu cho từng cột (dùng chung cho Web và Ảnh PNG)
-    const skipSet = new Set();
-    merges.forEach((m) => {
-      for (let rr = m.r1; rr <= m.r2; rr++) {
-        for (let cc = m.c1; cc <= m.c2; cc++) {
-          if (rr !== m.r1 || cc !== m.c1) skipSet.add(`${rr}_${cc}`);
-        }
-      }
-    });
-
-    const colWidths = Array(colCount).fill(74);
-    for (let c = 0; c < colCount; c++) {
-      let maxChars = 0;
-      let hasLongDesc = false;
-      let hasNumber = false;
-
-      for (let r = 2; r < rows.length; r++) {
-        if (skipSet.has(`${r}_${c}`)) continue;
-        const m = merges.find((mg) => mg.r1 === r && mg.c1 === c);
-        if (m && m.colSpan > 1) continue;
-
-        const cell = rows[r].cells[c];
-        const txt = String(cell.val || '').trim();
-        if (!txt) continue;
-
-        if (cell.isNum) {
-          hasNumber = true;
-          if (txt.length > maxChars) maxChars = txt.length;
-        } else {
-          if (txt.length > 22) hasLongDesc = true;
-          if (txt.length > maxChars) maxChars = txt.length;
-        }
-      }
-
-      if (c === 0) {
-        colWidths[c] = 225;
-      } else if (hasLongDesc) {
-        colWidths[c] = 230;
-      } else if (hasNumber) {
-        colWidths[c] = Math.max(96, Math.min(132, maxChars * 8 + 22));
-      } else if (maxChars > 0) {
-        colWidths[c] = Math.max(82, Math.min(130, maxChars * 7.5 + 20));
-      } else {
-        colWidths[c] = 68;
-      }
+    // 5. Chuẩn hóa tỷ lệ & độ rộng cột đồng đều 100% giữa tất cả các tab
+    let colPcts;
+    if (colCount === 5) {
+      // Lưới 5 cột chuẩn: Chỉ tiêu/Đợt | Tỷ lệ | Số tiền | Ngày TT/Ô nhập phụ | Giá trị/Tiến độ TT
+      colPcts = [28, 12, 15, 16, 29];
+    } else if (colCount > 1) {
+      const firstPct = 28;
+      const lastPct = 28;
+      const midCount = colCount - 2;
+      const midPct = midCount > 0 ? Number(((100 - firstPct - lastPct) / midCount).toFixed(2)) : 0;
+      colPcts = Array.from({ length: colCount }, (_, c) => {
+        if (c === 0) return firstPct;
+        if (c === colCount - 1) return lastPct;
+        return midPct;
+      });
+      const sumPcts = colPcts.reduce((a, b) => a + b, 0);
+      colPcts[colCount - 1] = Number((colPcts[colCount - 1] + (100 - sumPcts)).toFixed(2));
+    } else {
+      colPcts = [100];
     }
 
-    return { name: sheetName, rows, merges, colCount, colWidths };
+    // Quy đổi sang px chuẩn 980px để xuất ảnh PNG đồng nhất kích thước ngang giữa mọi tab
+    const baseTableW = 980;
+    const colWidths = colPcts.map((pct) => Math.round((pct / 100) * baseTableW));
+    const sumW = colWidths.reduce((a, b) => a + b, 0);
+    if (colWidths.length > 0) {
+      colWidths[colWidths.length - 1] += baseTableW - sumW;
+    }
+
+    return { name: sheetName, rows, merges, colCount, colWidths, colPcts };
   }
 
   // ========================================================================
@@ -1118,6 +1200,7 @@
     bar.querySelectorAll('.avh-ps-tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         currentState.activeTabIdx = parseInt(btn.dataset.tidx, 10);
+        if (preview) preview.scrollLeft = 0;
         renderActiveSheet();
       });
     });
@@ -1143,12 +1226,11 @@
     const editableMap = new Map();
     activeInputs.forEach((inp, idx) => editableMap.set(inp.a1, { field: inp, idx }));
 
-    const totalTableW = vm.colWidths.reduce((a, b) => a + b, 0);
-    const colGroupHtml = `<colgroup>${vm.colWidths
-      .map((w) => `<col style="width:${w}px;">`)
+    const colGroupHtml = `<colgroup>${vm.colPcts
+      .map((pct) => `<col style="width:${pct}%;">`)
       .join('')}</colgroup>`;
 
-    let html = `<table class="avh-ps-full-table" style="min-width:${totalTableW}px;">${colGroupHtml}<tbody>`;
+    let html = `<table class="avh-ps-full-table">${colGroupHtml}<tbody>`;
     vm.rows.forEach((rowObj, rIdx) => {
       const row = rowObj.cells;
       const hasContent =
@@ -1249,8 +1331,9 @@
           else if (rIdx <= 1 || rowObj.rowClass === 'ptg-row-tablehead') clsList.push('align-center');
           else clsList.push('align-left');
           if (cell.bold) clsList.push('is-bold');
+          if (cell.isMuted) clsList.push('is-muted-cell');
 
-          html += `<td${spanAttrs} class="${clsList.join(' ')}">${cell.val}</td>`;
+          html += `<td${spanAttrs} class="${clsList.join(' ')}">${escapeHtmlText(cell.val)}</td>`;
         }
       }
       html += `</tr>`;
@@ -1259,7 +1342,6 @@
 
     preview.innerHTML = html;
 
-    // Lắng nghe thay đổi dropdown (<select>) và ngày tháng (<input type="date">)
     preview.querySelectorAll('select[data-edit-idx], input[type="date"][data-edit-idx]').forEach((el) => {
       el.addEventListener('change', (e) => {
         const idx = parseInt(e.target.dataset.editIdx, 10);
@@ -1272,7 +1354,6 @@
       });
     });
 
-    // Lắng nghe thay đổi ô nhập chữ / số / tiền tệ / %
     preview.querySelectorAll('input[data-edit-idx]:not([type="date"])').forEach((inp) => {
       inp.addEventListener('input', (e) => {
         const idx = parseInt(e.target.dataset.editIdx, 10);
@@ -1310,65 +1391,221 @@
   }
 
   // ========================================================================
-  // 9. XUẤT ẢNH PNG 3X RETINA ĐỒNG NHẤT 100% VỚI GIAO DIỆN WEB (KHÔNG KHOẢNG THỪA)
+  // 9. XUẤT ẢNH PNG 3X RETINA ĐỒNG NHẤT 100% VỚI GIAO DIỆN WEB + LOGO & WATERMARK
   // ========================================================================
-  function wrapCanvasText(ctx, text, maxWidth) {
-    const words = String(text || '').split(/\s+/);
-    const lines = [];
-    let current = '';
-    for (const w of words) {
-      const test = current ? current + ' ' + w : w;
-      if (ctx.measureText(test).width <= maxWidth) {
-        current = test;
-      } else {
-        if (current) lines.push(current);
-        current = w;
+  function loadAvhLogoForCanvas() {
+    if (cachedAvhLogoPromise) return cachedAvhLogoPromise;
+
+    cachedAvhLogoPromise = (async () => {
+      const domLogo = document.querySelector('img[src*="logo.svg"], img[src*="logo"]');
+      const candidates = [
+        domLogo ? domLogo.currentSrc || domLogo.getAttribute('src') : '',
+        '/logo.svg',
+        'logo.svg',
+        '../logo.svg',
+        '/assets/logo.svg',
+        '/images/logo.svg'
+      ].filter(Boolean);
+
+      let svgText = '';
+      let matchedUrl = '';
+      for (const url of candidates) {
+        try {
+          const res = await fetch(url);
+          if (res.ok) {
+            const txt = await res.text();
+            if (txt && txt.includes('<svg')) {
+              svgText = txt;
+              matchedUrl = url;
+              break;
+            }
+          }
+        } catch (_) {}
       }
+
+      if (svgText) {
+        try {
+          const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+          const svgEl = doc.querySelector('svg');
+          if (svgEl) {
+            let vbW = 240;
+            let vbH = 64;
+            const vbAttr = svgEl.getAttribute('viewBox');
+            if (vbAttr) {
+              const parts = vbAttr
+                .trim()
+                .split(/[\s,]+/)
+                .map(Number);
+              if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+                vbW = parts[2];
+                vbH = parts[3];
+              }
+            } else {
+              const rawW = parseFloat(svgEl.getAttribute('width') || '0');
+              const rawH = parseFloat(svgEl.getAttribute('height') || '0');
+              if (rawW > 0 && rawH > 0) {
+                vbW = rawW;
+                vbH = rawH;
+              }
+            }
+
+            const aspectRatio = vbW / vbH;
+            const renderW = 720;
+            const renderH = Math.max(1, Math.round(renderW / aspectRatio));
+            svgEl.setAttribute('width', String(renderW));
+            svgEl.setAttribute('height', String(renderH));
+
+            const serialized = new XMLSerializer().serializeToString(svgEl);
+            const dataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(serialized);
+
+            const img = await new Promise((resolve, reject) => {
+              const image = new Image();
+              image.onload = () => resolve(image);
+              image.onerror = reject;
+              image.src = dataUrl;
+            });
+
+            return { img, aspectRatio };
+          }
+        } catch (_) {}
+      }
+
+      for (const url of candidates) {
+        if (url === matchedUrl) continue;
+        try {
+          const img = await new Promise((resolve, reject) => {
+            const image = new Image();
+            image.crossOrigin = 'anonymous';
+            image.onload = () => {
+              if ((image.naturalWidth || image.width) > 0) resolve(image);
+              else reject(new Error('Invalid image dimensions'));
+            };
+            image.onerror = reject;
+            image.src = url;
+          });
+          const w = img.naturalWidth || img.width || 240;
+          const h = img.naturalHeight || img.height || 64;
+          return { img, aspectRatio: w / h };
+        } catch (_) {}
+      }
+
+      return null;
+    })();
+
+    return cachedAvhLogoPromise.then((res) => {
+      if (!res) cachedAvhLogoPromise = null;
+      return res;
+    });
+  }
+
+  function wrapCanvasText(ctx, text, maxWidth) {
+    const rawStr = normalizeDisplayText(text);
+    if (!rawStr) return [''];
+
+    const breakLongWord = (word) => {
+      const parts = [];
+      let buf = '';
+      for (const ch of word) {
+        const test = buf + ch;
+        if (ctx.measureText(test).width <= maxWidth || !buf) {
+          buf = test;
+        } else {
+          parts.push(buf);
+          buf = ch;
+        }
+      }
+      if (buf) parts.push(buf);
+      return parts.length ? parts : [word];
+    };
+
+    const lines = [];
+    const paragraphs = rawStr.split(/\r?\n/);
+
+    for (const para of paragraphs) {
+      const words = para.trim().split(/\s+/).filter(Boolean);
+      if (!words.length) {
+        lines.push('');
+        continue;
+      }
+      let current = '';
+      for (const w of words) {
+        if (ctx.measureText(w).width > maxWidth) {
+          if (current) {
+            lines.push(current);
+            current = '';
+          }
+          const subWords = breakLongWord(w);
+          for (let i = 0; i < subWords.length - 1; i++) {
+            lines.push(subWords[i]);
+          }
+          current = subWords[subWords.length - 1];
+        } else {
+          const test = current ? current + ' ' + w : w;
+          if (ctx.measureText(test).width <= maxWidth) {
+            current = test;
+          } else {
+            if (current) lines.push(current);
+            current = w;
+          }
+        }
+      }
+      if (current) lines.push(current);
     }
-    if (current) lines.push(current);
+
     return lines.length ? lines : [''];
   }
 
-  function getRowPalette(rowClass, isNum) {
+  function getRowPalette(rowClass, isNum, isMuted = false) {
+    let palette;
     switch (rowClass) {
       case 'ptg-row-banner':
-        return { bg: '#e6f4f1', fg: '#064e3b', border: '#99f6e4', fontSize: 13.5, bold: true };
+        palette = { bg: '#e6f4f1', fg: '#064e3b', border: '#99f6e4', fontSize: 13.5, bold: true };
+        break;
       case 'ptg-row-subtitle':
-        return { bg: '#f0fdf4', fg: '#047857', border: '#cbd5e1', fontSize: 12, bold: true };
+        palette = { bg: '#f4fbf9', fg: '#0f766e', border: '#cbd5e1', fontSize: 12, bold: true };
+        break;
       case 'ptg-row-section':
-        return { bg: '#f1f5f9', fg: '#0f172a', border: '#cbd5e1', fontSize: 11.5, bold: true };
+        palette = { bg: '#0d746e', fg: '#ffffff', border: '#0b635e', fontSize: 12, bold: true };
+        break;
       case 'ptg-row-tablehead':
-        return { bg: '#e2e8f0', fg: '#0f172a', border: '#cbd5e1', fontSize: 11.5, bold: true };
-      case 'ptg-row-discount':
-        return {
-          bg: '#fffbeb',
-          fg: isNum ? '#b45309' : '#334155',
+        palette = { bg: '#dff2ef', fg: '#064e3b', border: '#b7e4dc', fontSize: 12, bold: true };
+        break;
+      case 'ptg-row-highlight':
+        palette = {
+          bg: '#ecf8f6',
+          fg: isNum ? '#0f766e' : '#0f172a',
           border: '#cbd5e1',
           fontSize: 12,
-          bold: isNum
-        };
-      case 'ptg-row-subtotal':
-        return { bg: '#f8fafc', fg: '#0f172a', border: '#cbd5e1', fontSize: 12, bold: true };
-      case 'ptg-row-total':
-        return {
-          bg: '#ecfdf5',
-          fg: isNum ? '#047857' : '#064e3b',
-          border: '#10b981',
-          fontSize: 12.5,
           bold: true
         };
+        break;
+      case 'ptg-row-total':
+        palette = {
+          bg: '#d7f3ec',
+          fg: isNum ? '#0f766e' : '#064e3b',
+          border: '#0d9488',
+          fontSize: isNum ? 13 : 12.5,
+          bold: true
+        };
+        break;
       default:
-        return {
+        palette = {
           bg: '#ffffff',
           fg: isNum ? '#0f172a' : '#334155',
           border: '#cbd5e1',
           fontSize: 12,
           bold: isNum
         };
+        break;
     }
+
+    if (isMuted && rowClass !== 'ptg-row-section' && rowClass !== 'ptg-row-banner') {
+      return { ...palette, bg: '#f1f5f9' };
+    }
+    return palette;
   }
 
-  function downloadSheetAsHighResImage() {
+  async function downloadSheetAsHighResImage() {
     const activeName = currentState.visibleSheets[currentState.activeTabIdx];
     if (!activeName) return;
     const vm = buildSheetViewModel(activeName);
@@ -1399,6 +1636,8 @@
     });
     if (!keptRowIndices.length) return;
 
+    const logoPack = await loadAvhLogoForCanvas();
+
     const colCount = vm.colCount;
     const colWidths = vm.colWidths;
 
@@ -1420,24 +1659,42 @@
         const cell = rowObj.cells[cIdx];
         if (cell.isNum) continue;
 
-        mCtx.font = `${cell.bold ? '700' : '400'} 12px Manrope, Arial, sans-serif`;
-        const lines = wrapCanvasText(mCtx, cell.val, Math.max(36, spanW - 14));
-        const neededH = Math.max(27, lines.length * 16 + 10);
+        const pal = getRowPalette(rowObj.rowClass, false, cell.isMuted);
+        const isBold = cell.bold || pal.bold;
+        mCtx.font = `${isBold ? '700' : '400'} ${pal.fontSize}px Manrope, Arial, sans-serif`;
+        const measureTxt =
+          rowObj.rowClass === 'ptg-row-section' ? String(cell.val || '').toUpperCase() : cell.val;
+        const lines = wrapCanvasText(mCtx, measureTxt, Math.max(36, spanW - 18));
+        const neededH = Math.max(27, lines.length * 16.5 + 12);
         if (neededH > maxH) maxH = neededH;
       }
       rowHeights.set(rIdx, maxH);
     });
 
-    const pad = 12;
+    const pad = 14;
+    const tableW = colWidths.reduce((a, b) => a + b, 0);
+    const totalW = tableW + pad * 2;
+
+    let headerLogoW = 0;
+    let headerLogoH = 0;
+    let tableStartY = pad;
+
+    if (logoPack) {
+      headerLogoH = 42;
+      headerLogoW = Math.min(headerLogoH * logoPack.aspectRatio, tableW * 0.44);
+      headerLogoH = headerLogoW / logoPack.aspectRatio;
+      tableStartY = pad + 2 + headerLogoH + 12;
+    }
+
     const rowY = new Map();
-    let curY = pad;
+    let curY = tableStartY;
     keptRowIndices.forEach((rIdx) => {
       rowY.set(rIdx, curY);
       curY += rowHeights.get(rIdx);
     });
 
-    const totalW = colWidths.reduce((a, b) => a + b, 0) + pad * 2;
-    const totalH = curY + pad;
+    const tableEndY = curY;
+    const totalH = tableEndY + pad;
     const dpr = 3;
 
     const canvas = document.createElement('canvas');
@@ -1448,6 +1705,12 @@
 
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, totalW, totalH);
+
+    if (logoPack && headerLogoW > 0 && headerLogoH > 0) {
+      const headerLogoX = (totalW - headerLogoW) / 2;
+      const headerLogoY = pad + 2;
+      ctx.drawImage(logoPack.img, headerLogoX, headerLogoY, headerLogoW, headerLogoH);
+    }
 
     const colX = [pad];
     for (let c = 1; c < colCount; c++) colX[c] = colX[c - 1] + colWidths[c - 1];
@@ -1471,7 +1734,7 @@
         if (!h) h = rowHeights.get(rIdx);
 
         const cell = rowObj.cells[cIdx];
-        const pal = getRowPalette(rowObj.rowClass, cell.isNum);
+        const pal = getRowPalette(rowObj.rowClass, cell.isNum, cell.isMuted);
         const isBold = cell.bold || pal.bold;
 
         ctx.fillStyle = pal.bg;
@@ -1481,29 +1744,60 @@
         ctx.lineWidth = 1;
         ctx.strokeRect(x, y, w, h);
 
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x + 1, y + 1, Math.max(0, w - 2), Math.max(0, h - 2));
+        ctx.clip();
+
         ctx.fillStyle = pal.fg;
         ctx.font = `${isBold ? '700' : '400'} ${pal.fontSize}px Manrope, Arial, sans-serif`;
         ctx.textBaseline = 'middle';
 
-        const txt = String(cell.val || '');
+        const rawTxt = normalizeDisplayText(cell.val);
+        const txt = rowObj.rowClass === 'ptg-row-section' ? rawTxt.toUpperCase() : rawTxt;
         if (cell.isNum) {
           ctx.textAlign = 'right';
           ctx.fillText(txt, x + w - 8, y + h / 2);
         } else {
-          const lines = wrapCanvasText(ctx, txt, Math.max(36, w - 14));
-          const startTextY = y + h / 2 - ((lines.length - 1) * 16) / 2;
+          const lines = wrapCanvasText(ctx, txt, Math.max(36, w - 18));
+          const lineStep = 16.5;
+          const startTextY = y + h / 2 - ((lines.length - 1) * lineStep) / 2;
           lines.forEach((ln, li) => {
             if (rIdx <= 1 || rowObj.rowClass === 'ptg-row-tablehead') {
               ctx.textAlign = 'center';
-              ctx.fillText(ln, x + w / 2, startTextY + li * 16);
+              ctx.fillText(ln, x + w / 2, startTextY + li * lineStep);
             } else {
               ctx.textAlign = 'left';
-              ctx.fillText(ln, x + 8, startTextY + li * 16);
+              ctx.fillText(ln, x + 9, startTextY + li * lineStep);
             }
           });
         }
+
+        ctx.restore();
       }
     });
+
+    if (logoPack) {
+      const wmCount = 3;
+      const slotW = tableW / wmCount;
+      let wmW = Math.min(slotW * 0.64, 175);
+      let wmH = wmW / logoPack.aspectRatio;
+      if (wmH > 54) {
+        wmH = 54;
+        wmW = wmH * logoPack.aspectRatio;
+      }
+
+      const midY = (tableStartY + tableEndY) / 2;
+      const wmY = midY - wmH / 2;
+
+      ctx.save();
+      ctx.globalAlpha = 0.065;
+      for (let i = 0; i < wmCount; i++) {
+        const wmX = pad + i * slotW + (slotW - wmW) / 2;
+        ctx.drawImage(logoPack.img, wmX, wmY, wmW, wmH);
+      }
+      ctx.restore();
+    }
 
     const link = document.createElement('a');
     link.download = `PTG_${currentState.slug}_${activeName}.png`.replace(/\s+/g, '_');

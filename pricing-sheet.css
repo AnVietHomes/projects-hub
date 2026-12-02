@@ -18,9 +18,9 @@
   height: 26px;
   padding: 0 9px;
   border-radius: 7px;
-  border: 1px solid rgba(16, 185, 129, 0.35);
-  background: rgba(16, 185, 129, 0.12);
-  color: var(--accent-teal, #059669);
+  border: 1px solid rgba(13, 148, 136, 0.35);
+  background: rgba(13, 148, 136, 0.12);
+  color: var(--accent-teal, #0d9488);
   font-family: inherit;
   font-size: 11.5px;
   font-weight: 700;
@@ -29,8 +29,8 @@
 }
 
 .unit-calc-btn:hover {
-  background: rgba(16, 185, 129, 0.22);
-  border-color: var(--accent-teal, #059669);
+  background: rgba(13, 148, 136, 0.22);
+  border-color: var(--accent-teal, #0d9488);
   transform: translateY(-1px);
 }
 
@@ -59,10 +59,10 @@
   display: flex;
 }
 
-/* Modal Phiếu tính giá gọn vừa tầm mắt, không tràn ngang */
+/* Modal Phiếu tính giá rộng thoáng vừa tầm mắt, bảng tràn đều 100% bên trong */
 .avh-ps-modal.avh-ps-full-modal {
-  width: min(880px, 95vw);
-  max-width: 880px;
+  width: min(1040px, 95vw);
+  max-width: 1040px;
   max-height: 92vh;
   background: #ffffff;
   color: #0f172a;
@@ -93,7 +93,7 @@
 }
 
 .avh-ps-badge {
-  background: linear-gradient(135deg, #059669, #2563eb);
+  background: linear-gradient(135deg, #0d9488, #2563eb);
   color: #ffffff;
   font-size: 10.5px;
   font-weight: 800;
@@ -112,9 +112,9 @@
 .avh-ps-status-tag {
   font-size: 11.5px;
   font-weight: 700;
-  color: #047857;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
+  color: #0f766e;
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
   padding: 3px 10px;
   border-radius: 999px;
 }
@@ -158,40 +158,43 @@
 }
 
 .avh-ps-tab-btn:hover {
-  border-color: #10b981;
-  color: #047857;
+  border-color: #0d9488;
+  color: #0f766e;
 }
 
 .avh-ps-tab-btn.active {
-  background: #059669;
-  border-color: #059669;
+  background: #0d9488;
+  border-color: #0d9488;
   color: #ffffff;
-  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25);
+  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.25);
 }
 
-/* 5. Bảng Phiếu tính giá chặt chẽ, phân cấp chính phụ & màu sắc rõ nét */
+/* 5. Bảng Phiếu tính giá tràn kín 100% chiều ngang popup & đồng đều mọi tab */
 .avh-ps-sheet-canvas {
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-gutter: stable;
   padding: 12px 16px 18px;
   background: #ffffff;
 }
 
 .avh-ps-full-table {
-  width: 840px;
-  min-width: 840px;
+  width: 100% !important;
+  min-width: 100% !important;
+  max-width: 100% !important;
   border-collapse: collapse;
   font-size: 12.5px;
   background: #ffffff;
-  table-layout: fixed;
+  table-layout: fixed !important;
 }
 
 .avh-ps-full-table td {
   border: 1px solid #cbd5e1;
   padding: 6px 9px;
   box-sizing: border-box;
-  white-space: normal;
+  white-space: pre-line !important;
+  word-wrap: break-word;
   word-break: break-word;
   overflow-wrap: break-word;
   line-height: 1.42;
@@ -200,8 +203,9 @@
 
 /* Chỉ giữ không xuống dòng cho ô thực sự là số hoặc ngày DD/MM/YYYY */
 .avh-ps-full-table td.is-num-cell {
-  white-space: nowrap;
-  word-break: normal;
+  white-space: nowrap !important;
+  word-break: normal !important;
+  overflow-wrap: normal !important;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -219,7 +223,11 @@
   color: #0f172a;
 }
 
-/* Phân cấp từng loại dòng trên phiếu */
+.avh-ps-full-table td.is-muted-cell {
+  background: #f1f5f9;
+}
+
+/* Phân cấp màu các hàng đồng bộ theo vị trí bôi màu Excel & tone Teal/Blue của web */
 .avh-ps-full-table tr.ptg-row-banner td {
   background: #e6f4f1;
   color: #064e3b;
@@ -231,80 +239,90 @@
 }
 
 .avh-ps-full-table tr.ptg-row-subtitle td {
-  background: #f0fdf4;
-  color: #047857;
+  background: #f4fbf9;
+  color: #0f766e;
   font-size: 12.5px;
   font-weight: 700;
   padding: 5px 10px;
 }
 
+/* Hàng tiêu đề nhóm được tô đậm màu trong Excel (vd: #036F7B ở Aria/Prima Bay) */
 .avh-ps-full-table tr.ptg-row-section td {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: #0d746e;
+  color: #ffffff;
   font-size: 12px;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.03em;
   padding: 6px 9px;
+  border-color: #0b635e;
 }
 
+.avh-ps-full-table tr.ptg-row-section td.is-bold {
+  color: #ffffff;
+}
+
+/* Hàng tiêu đề nhóm / tiêu đề cột đợt thanh toán tô màu sáng-trung trong Excel (vd: #66CCFF ở Radisson, #DEEAF6 ở Aria/Prima Bay) */
 .avh-ps-full-table tr.ptg-row-tablehead td {
-  background: #e2e8f0;
-  color: #0f172a;
+  background: #dff2ef;
+  color: #064e3b;
   font-size: 12px;
   font-weight: 800;
-  text-align: center;
-  padding: 6px 7px;
+  padding: 6px 8px;
+  border-color: #b7e4dc;
 }
 
-.avh-ps-full-table tr.ptg-row-discount td {
-  background: #fffbeb;
-}
-
-.avh-ps-full-table tr.ptg-row-discount td.is-num-cell {
-  color: #b45309;
-  font-weight: 700;
-}
-
-.avh-ps-full-table tr.ptg-row-subtotal td {
-  background: #f8fafc;
-  font-weight: 700;
+/* Các hàng chỉ tiêu tổng hợp được bôi màu nền trong Excel (vd: #DEEAF6 ở Aria/Prima Bay, #CCFFFF ở Radisson) */
+.avh-ps-full-table tr.ptg-row-highlight td {
+  background: #ecf8f6;
   color: #0f172a;
+  font-weight: 700;
 }
 
+.avh-ps-full-table tr.ptg-row-highlight td.is-num-cell {
+  color: #0f766e;
+  font-weight: 800;
+}
+
+/* Hàng TỔNG cuối bảng đợt thanh toán (khi có bôi màu trong Excel) */
 .avh-ps-full-table tr.ptg-row-total td {
-  background: #ecfdf5;
+  background: #d7f3ec;
   color: #064e3b;
   font-weight: 800;
-  border-top: 1.5px solid #10b981;
-  border-bottom: 1.5px solid #10b981;
+  border-top: 1.5px solid #0d9488;
+  border-bottom: 1.5px solid #0d9488;
 }
 
 .avh-ps-full-table tr.ptg-row-total td.is-num-cell {
-  color: #047857;
+  color: #0f766e;
   font-size: 13px;
   font-weight: 800;
 }
 
-/* Ô nhập liệu & Dropdown viền xanh */
+/* Ô nhập liệu & Dropdown viền xanh nằm gọn 100% trong cột cố định */
 .avh-ps-editable-cell {
   padding: 3px 5px !important;
-  background: #f0fdf4 !important;
+  background: #f0fdfa !important;
 }
 
 .avh-ps-cell-editor-wrap {
   position: relative;
   display: flex;
   align-items: center;
+  width: 100%;
+  min-width: 0;
 }
 
 .avh-ps-cell-input,
 .avh-ps-cell-select {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   height: 27px;
   padding: 0 8px;
   border-radius: 6px;
-  border: 1.5px solid #10b981;
+  border: 1.5px solid #0d9488;
   background: #ffffff;
   color: #064e3b;
   font-family: inherit;
@@ -321,8 +339,8 @@
 
 .avh-ps-cell-input:focus,
 .avh-ps-cell-select:focus {
-  border-color: #047857;
-  box-shadow: 0 0 0 2.5px rgba(16, 185, 129, 0.22);
+  border-color: #0f766e;
+  box-shadow: 0 0 0 2.5px rgba(13, 148, 136, 0.22);
 }
 
 .avh-ps-cell-input.is-num {
@@ -340,7 +358,7 @@
   margin-left: 4px;
   font-size: 11.5px;
   font-weight: 800;
-  color: #047857;
+  color: #0f766e;
 }
 
 /* 6. Chế độ In / PDF gọn 1 trang A4 */
