@@ -2,7 +2,56 @@
    AN VIỆT HOMES - SMOOTH HEADER, COMPACT HIERARCHICAL PTG & 1-PAGE PRINT
    ========================================================================== */
 
-/* 2. Nút Tính giá trên từng dòng bảng hàng (đồng bộ với nút Copy) */
+/* 0. Header thu gọn thành hộp Liquid Glass mượt mà khi cuộn trang */
+.topbar,
+header,
+.detail-topbar {
+  transition:
+    margin 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.28s ease,
+    box-shadow 0.28s ease,
+    border-color 0.28s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.topbar.avh-header-floating,
+header.avh-header-floating,
+.detail-topbar.avh-header-floating {
+  position: sticky;
+  top: 10px;
+  z-index: 900;
+  margin-left: auto;
+  margin-right: auto;
+  max-width: min(1240px, calc(100% - 24px));
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow:
+    0 10px 30px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+[data-theme="dark"] .topbar.avh-header-floating,
+[data-theme="dark"] header.avh-header-floating,
+[data-theme="dark"] .detail-topbar.avh-header-floating,
+body.dark .topbar.avh-header-floating,
+body.dark header.avh-header-floating,
+body.dark .detail-topbar.avh-header-floating,
+body.dark-mode .topbar.avh-header-floating,
+body.dark-mode header.avh-header-floating,
+body.dark-mode .detail-topbar.avh-header-floating {
+  background: rgba(15, 23, 42, 0.74);
+  border-color: rgba(148, 163, 184, 0.22);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* 1. Nút Tính giá trên từng dòng bảng hàng (đồng bộ với nút Copy) */
 .avh-ps-row-actions {
   display: inline-flex;
   align-items: center;
@@ -41,7 +90,27 @@
   font-weight: 700;
 }
 
-/* 3. Modal Phiếu tính giá gọn gàng vừa khít nội dung */
+/* 2. Modal Phiếu tính giá gọn gàng vừa khít nội dung */
+@keyframes avhPsFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes avhPsModalPop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .avh-ps-overlay {
   position: fixed;
   inset: 0;
@@ -57,12 +126,12 @@
 
 .avh-ps-overlay.open {
   display: flex;
+  animation: avhPsFadeIn 0.18s ease-out;
 }
 
-/* Modal Phiếu tính giá rộng thoáng vừa tầm mắt, bảng tràn đều 100% bên trong */
 .avh-ps-modal.avh-ps-full-modal {
-  width: min(1040px, 95vw);
-  max-width: 1040px;
+  width: min(1140px, 95vw);
+  max-width: 1140px;
   max-height: 92vh;
   background: #ffffff;
   color: #0f172a;
@@ -72,6 +141,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  animation: avhPsModalPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .avh-ps-head {
@@ -125,7 +195,55 @@
   gap: 7px;
 }
 
-/* 4. Thanh chuyển Tab Phương án thanh toán */
+/* Đảm bảo nút trong modal luôn rõ nét ngay cả khi trang chính bật Dark Mode */
+.avh-ps-head-actions .btn-glass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 31px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.avh-ps-head-actions .btn-glass:hover:not(:disabled) {
+  border-color: #0d9488;
+  color: #0f766e;
+  background: #f0fdfa;
+}
+
+.avh-ps-head-actions .btn-glass:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.avh-ps-head-actions .btn-glass.icon-only {
+  width: 31px;
+  padding: 0;
+}
+
+.avh-ps-head-actions .btn-glass.avh-ps-btn-primary {
+  background: #0d9488;
+  border-color: #0d9488;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.24);
+}
+
+.avh-ps-head-actions .btn-glass.avh-ps-btn-primary:hover:not(:disabled) {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
+}
+
+/* 3. Thanh chuyển Tab Phương án thanh toán */
 .avh-ps-toolbar-row {
   display: flex;
   align-items: center;
@@ -153,6 +271,7 @@
   font-family: inherit;
   font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -169,7 +288,7 @@
   box-shadow: 0 2px 8px rgba(13, 148, 136, 0.25);
 }
 
-/* 5. Bảng Phiếu tính giá tràn kín 100% chiều ngang popup & đồng đều mọi tab */
+/* 4. Bảng Phiếu tính giá tràn kín 100% chiều ngang popup & đồng đều mọi tab */
 .avh-ps-sheet-canvas {
   flex: 1;
   overflow-y: auto;
@@ -177,6 +296,23 @@
   scrollbar-gutter: stable;
   padding: 12px 16px 18px;
   background: #ffffff;
+}
+
+.avh-ps-sheet-canvas::-webkit-scrollbar {
+  width: 6px;
+}
+
+.avh-ps-sheet-canvas::-webkit-scrollbar-track {
+  background: #f8fafc;
+}
+
+.avh-ps-sheet-canvas::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+.avh-ps-sheet-canvas::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
 }
 
 .avh-ps-full-table {
@@ -191,7 +327,7 @@
 
 .avh-ps-full-table td {
   border: 1px solid #cbd5e1;
-  padding: 6px 9px;
+  padding: 6px 7px;
   box-sizing: border-box;
   white-space: pre-line !important;
   word-wrap: break-word;
@@ -201,13 +337,33 @@
   vertical-align: middle;
 }
 
-/* Chỉ giữ không xuống dòng trên màn hình lớn (> 1040px) */
 .avh-ps-full-table td.is-num-cell {
+  padding-left: 5px;
+  padding-right: 7px;
   white-space: nowrap !important;
   word-break: normal !important;
   overflow-wrap: normal !important;
+  overflow: hidden;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.avh-ps-full-table td.is-num-cell.is-long-num {
+  font-size: 11.5px;
+  letter-spacing: -0.02em;
+}
+
+.avh-ps-full-table td.is-num-cell.is-xlong-num {
+  font-size: 10.5px;
+  letter-spacing: -0.03em;
+}
+
+.avh-ps-full-table tr.ptg-row-total td.is-num-cell.is-long-num {
+  font-size: 12px;
+}
+
+.avh-ps-full-table tr.ptg-row-total td.is-num-cell.is-xlong-num {
+  font-size: 11px;
 }
 
 .avh-ps-full-table td.align-center {
@@ -227,7 +383,6 @@
   background: #f1f5f9;
 }
 
-/* Phân cấp màu các hàng đồng bộ theo vị trí bôi màu Excel & tone Teal/Blue của web */
 .avh-ps-full-table tr.ptg-row-banner td {
   background: #e6f4f1;
   color: #064e3b;
@@ -246,7 +401,6 @@
   padding: 5px 10px;
 }
 
-/* Hàng tiêu đề nhóm được tô đậm màu trong Excel (vd: #036F7B ở Aria/Prima Bay) */
 .avh-ps-full-table tr.ptg-row-section td {
   background: #0d746e;
   color: #ffffff;
@@ -262,7 +416,6 @@
   color: #ffffff;
 }
 
-/* Hàng tiêu đề nhóm / tiêu đề cột đợt thanh toán tô màu sáng-trung trong Excel */
 .avh-ps-full-table tr.ptg-row-tablehead td {
   background: #dff2ef;
   color: #064e3b;
@@ -272,7 +425,6 @@
   border-color: #b7e4dc;
 }
 
-/* Các hàng chỉ tiêu tổng hợp được bôi màu nền trong Excel */
 .avh-ps-full-table tr.ptg-row-highlight td {
   background: #ecf8f6;
   color: #0f172a;
@@ -284,7 +436,6 @@
   font-weight: 800;
 }
 
-/* Hàng TỔNG cuối bảng đợt thanh toán */
 .avh-ps-full-table tr.ptg-row-total td {
   background: #d7f3ec;
   color: #064e3b;
@@ -299,7 +450,7 @@
   font-weight: 800;
 }
 
-/* Ô nhập liệu & Dropdown viền xanh nằm gọn 100% trong cột cố định */
+/* Ô nhập liệu & Dropdown */
 .avh-ps-editable-cell {
   padding: 3px 5px !important;
   background: #f0fdfa !important;
@@ -309,6 +460,7 @@
   position: relative;
   display: flex;
   align-items: center;
+  gap: 4px;
   width: 100%;
   min-width: 0;
 }
@@ -351,7 +503,49 @@
 .avh-ps-cell-input[type="date"] {
   text-align: center;
   font-variant-numeric: tabular-nums;
-  padding: 0 5px;
+  padding: 0 4px;
+}
+
+.avh-ps-date-editor-wrap {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+}
+
+.avh-ps-date-editor-wrap .avh-ps-cell-input[type="date"] {
+  flex: 1 1 102px;
+}
+
+.avh-ps-date-mode-btn {
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid #99f6e4;
+  background: #ffffff;
+  color: #0f766e;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.avh-ps-date-mode-btn:hover {
+  background: #ccfbf1;
+  border-color: #0d9488;
+}
+
+.avh-ps-date-mode-btn.is-auto {
+  background: #0d9488;
+  border-color: #0d9488;
+  color: #ffffff;
+}
+
+.avh-ps-date-mode-btn.is-auto:hover {
+  background: #0f766e;
 }
 
 .avh-ps-cell-pct {
@@ -361,7 +555,7 @@
   color: #0f766e;
 }
 
-/* 6. Co giãn mượt mà theo tỷ lệ màn hình cho mọi thiết bị <= 1040px */
+/* 5. Responsive <= 1040px */
 @media screen and (max-width: 1040px) {
   .avh-ps-overlay {
     padding: clamp(4px, 1.2vw, 12px);
@@ -405,7 +599,6 @@
     line-height: 1.28;
   }
 
-  /* Tắt hoàn toàn nowrap từ 1040px trở xuống & thu nhỏ chữ số mượt theo màn hình */
   .avh-ps-full-table td.is-num-cell {
     font-size: clamp(7.5px, 1.15vw, 12.5px);
     letter-spacing: -0.025em;
@@ -446,6 +639,12 @@
     padding-right: 16px;
   }
 
+  .avh-ps-date-mode-btn {
+    height: clamp(18px, 2.2vw, 22px);
+    padding: 0 4px;
+    font-size: clamp(8px, 1vw, 10px);
+  }
+
   .avh-ps-cell-pct {
     margin-left: 2px;
     font-size: clamp(8.5px, 1.15vw, 11.5px);
@@ -457,13 +656,30 @@
     display: none;
   }
 
+  .avh-ps-tabs-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .avh-ps-tabs-bar::-webkit-scrollbar {
+    display: none;
+  }
+
   .avh-ps-head-actions .btn-glass {
-    padding: 4px 8px;
+    height: 28px;
+    padding: 0 8px;
     font-size: 11px;
+  }
+
+  .avh-ps-head-actions .btn-glass.icon-only {
+    width: 28px;
+    padding: 0;
   }
 }
 
-/* 7. Chế độ In / PDF gọn 1 trang A4 */
+/* 6. Chế độ In / PDF gọn 1 trang A4 */
 @page {
   size: A4 portrait;
   margin: 6mm;
@@ -476,6 +692,8 @@
     padding: 0 !important;
     height: auto !important;
     overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   body > *:not(#avhPtgOverlay) {
@@ -502,10 +720,12 @@
     border: none !important;
     border-radius: 0 !important;
     overflow: visible !important;
+    animation: none !important;
   }
 
   .avh-ps-head,
-  .avh-ps-toolbar-row {
+  .avh-ps-toolbar-row,
+  .avh-ps-date-mode-btn {
     display: none !important;
   }
 

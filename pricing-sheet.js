@@ -40,19 +40,34 @@
       .replace(/>/g, '&gt;');
   }
 
+  function escapeHtmlAttr(str) {
+    return escapeHtmlText(str).replace(/"/g, '&quot;');
+  }
+
   // ========================================================================
   // 1. NẠP THƯ VIỆN EXCEL + HYPERFORMULA
   // ========================================================================
   function loadScriptOnce(src) {
     return new Promise((resolve, reject) => {
-      if (document.querySelector(`script[src="${src}"]`)) {
-        resolve();
+      const existing = document.querySelector(`script[src="${src}"]`);
+      if (existing) {
+        if (existing.dataset.loaded === '1') {
+          resolve();
+          return;
+        }
+        existing.addEventListener('load', resolve, { once: true });
+        existing.addEventListener('error', () => reject(new Error('Không thể tải thư viện: ' + src)), {
+          once: true
+        });
         return;
       }
       const s = document.createElement('script');
       s.src = src;
       s.async = true;
-      s.onload = resolve;
+      s.onload = () => {
+        s.dataset.loaded = '1';
+        resolve();
+      };
       s.onerror = () => reject(new Error('Không thể tải thư viện: ' + src));
       document.head.appendChild(s);
     });
@@ -61,7 +76,10 @@
   function ensureExcelEngines() {
     if (window.XLSX && window.HyperFormula) return Promise.resolve();
     if (!libsPromise) {
-      libsPromise = Promise.all([loadScriptOnce(XLSX_CDN), loadScriptOnce(HF_CDN)]);
+      libsPromise = Promise.all([loadScriptOnce(XLSX_CDN), loadScriptOnce(HF_CDN)]).catch((err) => {
+        libsPromise = null;
+        throw err;
+      });
     }
     return libsPromise;
   }
@@ -73,14 +91,15 @@
     let ticking = false;
     let isFloating = false;
 
+    const getHeaderTarget = () =>
+      document.querySelector('.topbar') ||
+      document.querySelector('header') ||
+      document.querySelector('.detail-topbar');
+
     const updateHeader = () => {
       ticking = false;
       const y = window.scrollY || window.pageYOffset || 0;
-      const target =
-        document.querySelector('.topbar') ||
-        document.querySelector('header') ||
-        document.querySelector('.detail-topbar');
-
+      const target = getHeaderTarget();
       if (!target) return;
 
       if (!isFloating && y > 52) {
@@ -102,6 +121,9 @@
       },
       { passive: true }
     );
+
+    window.addEventListener('resize', updateHeader, { passive: true });
+    updateHeader();
   }
 
   // ========================================================================
@@ -140,13 +162,41 @@
   // 4. TIỆN ÍCH CHUYỂN ĐỔI NGÀY THÁNG, TIỀN TỆ & BÓC TÁCH MÃ CĂN
   // ========================================================================
   function getCurrentSlug() {
-    return window.location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0].toLowerCase();
+    try {
+      const params = new URLSearchParams(window.location.search || '');
+      const paramSlug = params.get('slug') || params.get('project') || params.get('id');
+      if (paramSlug) {
+        return paramSlug.trim().replace(/\.html?$/i, '').toLowerCase();
+      }
+    } catch (_) {}
+
+    const segments = window.location.pathname
+      .replace(/^\/+|\/+$/g, '')
+      .split('/')
+      .map((s) => s.replace(/\.html?$/i, '').trim())
+      .filter(Boolean);
+
+    if (!segments.length) return '';
+    const routePrefixes = new Set(['du-an', 'project', 'projects', 'p', 'chi-tiet', 'detail']);
+    const picked =
+      segments.length >= 2 && routePrefixes.has(segments[0].toLowerCase())
+        ? segments[1]
+        : segments[0];
+    return picked.toLowerCase();
   }
 
   function getProjectDisplayName() {
     const h1 = document.querySelector('h1, .detail-title, .project-title');
     const txt = h1 ? String(h1.textContent || '').trim() : '';
     return txt || getCurrentSlug().toUpperCase();
+  }
+
+  function getTodayIsoDate() {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
   }
 
   function dateToExcelSerial(dateObj) {
@@ -191,7 +241,7 @@
   function parseCurrencyString(raw) {
     if (typeof raw === 'number') return raw;
     const str = String(raw || '').trim().toLowerCase();
-    if (!str || str === '—' || str.includes('liên hệ')) return 0;
+    if (!str || str === '—' || str === '-' || str.includes('liên hệ')) return 0;
     const ty = str.match(/([\d.,]+)\s*t[ỷy]/);
     const tr = str.match(/([\d.,]+)\s*(triệu|tr)/);
     if (ty || tr) {
@@ -205,6 +255,7 @@
   }
 
   function parseAreaString(raw) {
+    if (typeof raw === 'number') return isNaN(raw) ? 0 : raw;
     let s = String(raw || '').replace(/m2|m²/gi, '').trim();
     if (!s || s === '—' || s === '-') return 0;
     const m = s.match(/[\d.,]+/);
@@ -406,6 +457,7 @@
   function normalizeExcelFormula(rawFormula) {
     let f = String(rawFormula || '').trim();
     if (!f) return '';
+    f = f.replace(/^[=+]+/, '').trim();
     f = f.replace(/_xl(?:fn|ws)\./gi, '');
     if (/^VLOOKUP\s*\(/i.test(f)) {
       f = `IFERROR(${f}, 0)`;
@@ -414,6 +466,9 @@
   }
 
   async function loadProjectWorkbook(slug) {
+    if (!slug) {
+      throw new Error('Không xác định được mã dự án trên đường dẫn trang');
+    }
     if (workbookCache.has(slug)) return workbookCache.get(slug);
 
     await ensureExcelEngines();
@@ -422,7 +477,7 @@
 
     for (const url of candidates) {
       try {
-        const res = await fetch(url);
+        const res = await fetch(url, { cache: 'no-cache' });
         if (res.ok) {
           arrayBuf = await res.arrayBuffer();
           break;
@@ -452,6 +507,10 @@
       (n) => !hiddenSheets.has(n) && !/giỏ|bảng hàng|data|config|tra cứu/i.test(n)
     );
 
+    if (!visibleSheets.length && wb.SheetNames.length > 0) {
+      visibleSheets.push(wb.SheetNames[0]);
+    }
+
     const hfSheets = {};
     wb.SheetNames.forEach((sName) => {
       const ws = wb.Sheets[sName];
@@ -460,8 +519,8 @@
         return;
       }
       const range = window.XLSX.utils.decode_range(ws['!ref']);
-      const maxR = Math.min(Math.max(range.e.r, 100), 350);
-      const maxC = Math.min(Math.max(range.e.c, 18), 40);
+      const maxR = Math.min(Math.max(range.e.r, 100), 2000);
+      const maxC = Math.min(Math.max(range.e.c, 18), 60);
       const grid = [];
 
       for (let r = 0; r <= maxR; r++) {
@@ -505,6 +564,7 @@
     const merges = ws['!merges'] || [];
     const maxR = Math.min(range.e.r, 65);
     const maxC = Math.min(range.e.c, 12);
+    const todayIso = getTodayIsoDate();
 
     const findMergeMaster = (r, c) => {
       const m = merges.find((mg) => r >= mg.s.r && r <= mg.e.r && c >= mg.s.c && c <= mg.e.c);
@@ -529,10 +589,18 @@
 
     const classifyBind = (lowTxt) => {
       if (/mã\s*căn/.test(lowTxt)) return 'macan';
+      if (/phân\s*khu|tòa|block/.test(lowTxt) && !/tổng/.test(lowTxt)) return 'zone';
+      if (/^tầng\b|số\s*tầng/.test(lowTxt)) return 'floor';
+      if (/hướng|view/.test(lowTxt)) return 'direction';
       if (/diện\s*tích.*tim\s*tường|dt\s*tim\s*tường/.test(lowTxt)) return 'dientich_timtuong';
       if (/diện\s*tích|dt\s*thông\s*thủy/.test(lowTxt)) return 'dientich';
       if (/loại\s*căn/.test(lowTxt)) return 'loaican';
-      if (/giá\s*trị\s*căn\s*hộ.*vat|giá\s*niêm\s*yết/.test(lowTxt)) return 'giaban';
+      if (
+        !/đơn\s*giá/.test(lowTxt) &&
+        /giá\s*(?:trị\s*)?(?:căn\s*hộ|bán|niêm\s*yết|gốc|hợp\s*đồng)/.test(lowTxt)
+      ) {
+        return 'giaban';
+      }
       if (/chiết\s*khấu\s*dành\s*cho\s*căn/.test(lowTxt)) return 'cktruc';
       if (/ngày\s*đặt\s*cọc|đặt\s*cọc/.test(lowTxt)) return 'ngaycoc';
       return '';
@@ -631,23 +699,32 @@
             bind === 'dientich' ||
             bind === 'dientich_timtuong' ||
             (/diện\s*tích|\(m2\)|\(m²\)/.test(low) && !/đơn\s*giá/.test(low));
+          const isTextBind =
+            bind === 'macan' ||
+            bind === 'loaican' ||
+            bind === 'zone' ||
+            bind === 'floor' ||
+            bind === 'direction';
           const isNum =
-            typeof curVal === 'number' ||
-            isArea ||
-            /giá|chiết\s*khấu|quà\s*tặng|số\s*tiền|ưu\s*đãi/.test(low);
+            !isTextBind &&
+            (typeof curVal === 'number' ||
+              isArea ||
+              /giá|chiết\s*khấu|quà\s*tặng|số\s*tiền|ưu\s*đãi/.test(low));
 
           let fieldType = 'text';
           let fieldVal = curVal !== null && curVal !== undefined ? String(curVal).trim() : '';
 
           if (dropdownOpts.length > 0) {
             fieldType = 'dropdown';
-            if (!fieldVal && dropdownOpts.length > 0) {
+            if (!fieldVal) {
               fieldVal = '';
             }
           } else if (isDateCell) {
             fieldType = 'date';
             fieldVal =
-              typeof curVal === 'number'
+              bind === 'ngaycoc'
+                ? todayIso
+                : typeof curVal === 'number'
                 ? excelSerialToIsoDate(curVal)
                 : String(curVal || '');
           } else if (isPercent) {
@@ -656,7 +733,7 @@
           } else if (isArea) {
             fieldType = 'area';
             fieldVal = typeof curVal === 'number' ? curVal : 0;
-          } else if (isNum && bind !== 'macan' && bind !== 'loaican') {
+          } else if (isNum) {
             fieldType = 'currency';
             fieldVal = typeof curVal === 'number' ? curVal : 0;
           }
@@ -670,9 +747,134 @@
             label: rawTxt.replace(/\*+$/g, '').trim(),
             type: fieldType,
             options: dropdownOpts,
-            value: fieldVal
+            value: fieldVal,
+            isAutoToday: fieldType === 'date' && bind === 'ngaycoc'
           });
           break;
+        }
+        break;
+      }
+    }
+
+    // Tự động nhận diện ô Ngày TT đầu tiên (Tiền thiện chí / tiền cọc / tiền đặt chỗ / ...)
+    // để gán ngày hiện tại và cho phép điều chỉnh thủ công
+    let paymentHeaderRow = -1;
+    let paymentDateCol = -1;
+    const scanMaxR = Math.min(range.e.r, 85);
+
+    for (let r = 0; r <= scanMaxR && paymentHeaderRow === -1; r++) {
+      for (let c = 0; c < refTableStartCol; c++) {
+        const v = normalizeDisplayText(hf.getCellValue({ sheet: sheetId, row: r, col: c })).toLowerCase();
+        if (v.includes('ngày tt') || v.includes('ngày thanh toán')) {
+          const m = findMergeMaster(r, c);
+          paymentHeaderRow = m.r;
+          paymentDateCol = m.c;
+          break;
+        }
+      }
+    }
+
+    if (paymentHeaderRow >= 0 && paymentDateCol >= 0) {
+      for (let r = paymentHeaderRow + 1; r <= Math.min(scanMaxR, paymentHeaderRow + 25); r++) {
+        let rowLabel = '';
+        for (let lc = 0; lc < paymentDateCol; lc++) {
+          const lv = normalizeDisplayText(hf.getCellValue({ sheet: sheetId, row: r, col: lc }));
+          if (lv) rowLabel += ' ' + lv;
+        }
+        const lowRowLabel = rowLabel.trim().toLowerCase();
+        if (/^tổng(\s+cộng)?(\b|$)/i.test(lowRowLabel)) break;
+
+        const valMaster = findMergeMaster(r, paymentDateCol);
+        const a1 = window.XLSX.utils.encode_cell({ r: valMaster.r, c: valMaster.c });
+        const targetCell = ws[a1];
+        const curVal = hf.getCellValue({ sheet: sheetId, row: valMaster.r, col: valMaster.c });
+        const fmtLow = String((targetCell && targetCell.z) || '').toLowerCase();
+
+        const isDepositOrFirstRow =
+          /tiền\s*thiện\s*chí|tiền\s*cọc|tiền\s*đặt\s*chỗ|đặt\s*cọc|thiện\s*chí|giữ\s*chỗ|đợt\s*1/i.test(
+            lowRowLabel
+          );
+        const hasDateLikeValue =
+          (typeof curVal === 'number' && curVal >= 35000 && curVal <= 65000) ||
+          (/[dmy]/.test(fmtLow) && !fmtLow.includes('0') && !fmtLow.includes('#'));
+
+        if (!isDepositOrFirstRow && !hasDateLikeValue) continue;
+
+        if (!targetCell || !targetCell.f) {
+          if (!seen.has(a1)) {
+            seen.add(a1);
+            inputs.push({
+              sheetId,
+              r: valMaster.r,
+              c: valMaster.c,
+              a1,
+              bind: 'ngaytt_first',
+              label: rowLabel.trim() || 'Ngày TT đầu tiên',
+              type: 'date',
+              options: [],
+              value: todayIso,
+              isAutoToday: true
+            });
+          } else {
+            const existing = inputs.find((it) => it.a1 === a1);
+            if (existing) {
+              existing.bind = 'ngaytt_first';
+              existing.type = 'date';
+              existing.value = todayIso;
+              existing.isAutoToday = true;
+            }
+          }
+        } else {
+          // Trường hợp ô Ngày TT đầu tiên tham chiếu trực tiếp 1 ô gốc (vd: =C8)
+          const refMatch = String(targetCell.f)
+            .trim()
+            .match(/^=?\s*\$?([A-Z]{1,3})\$?(\d+)\s*$/i);
+          if (refMatch) {
+            const refCoord = window.XLSX.utils.decode_cell(
+              `${refMatch[1].toUpperCase()}${refMatch[2]}`
+            );
+            const refMaster = findMergeMaster(refCoord.r, refCoord.c);
+            const refA1 = window.XLSX.utils.encode_cell({ r: refMaster.r, c: refMaster.c });
+            const refRaw = ws[refA1];
+
+            if (!refRaw || !refRaw.f) {
+              let upstreamField = inputs.find((it) => it.a1 === refA1);
+              if (!upstreamField) {
+                seen.add(refA1);
+                upstreamField = {
+                  sheetId,
+                  r: refMaster.r,
+                  c: refMaster.c,
+                  a1: refA1,
+                  bind: 'ngaycoc',
+                  label: 'Ngày đặt cọc',
+                  type: 'date',
+                  options: [],
+                  value: todayIso,
+                  isAutoToday: true
+                };
+                inputs.push(upstreamField);
+              } else {
+                upstreamField.type = 'date';
+                upstreamField.value = todayIso;
+                upstreamField.isAutoToday = true;
+              }
+
+              inputs.push({
+                sheetId,
+                r: refMaster.r,
+                c: refMaster.c,
+                a1,
+                linkedA1: refA1,
+                bind: 'ngaytt_first',
+                label: rowLabel.trim() || 'Ngày TT đầu tiên',
+                type: 'date',
+                options: [],
+                value: todayIso,
+                isAutoToday: true
+              });
+            }
+          }
         }
         break;
       }
@@ -686,7 +888,10 @@
     if (inp.type === 'percent') {
       writeVal = (Number(inp.value) || 0) / 100;
     } else if (inp.type === 'currency' || inp.type === 'area') {
-      writeVal = inp.value === '' || inp.value === null || inp.value === undefined ? 0 : Number(inp.value) || 0;
+      writeVal =
+        inp.value === '' || inp.value === null || inp.value === undefined
+          ? 0
+          : Number(inp.value) || 0;
     } else if (inp.type === 'date') {
       const serial = isoDateToExcelSerial(inp.value);
       writeVal = serial !== null ? serial : String(inp.value || '');
@@ -715,6 +920,9 @@
         const list = inputsBySheet[sName] || [];
         list.forEach((inp) => {
           if (inp.bind === 'macan' && prefill.unitCode) inp.value = prefill.unitCode;
+          if (inp.bind === 'zone' && prefill.zone) inp.value = prefill.zone;
+          if (inp.bind === 'floor' && prefill.floor) inp.value = prefill.floor;
+          if (inp.bind === 'direction' && prefill.direction) inp.value = prefill.direction;
           if (inp.bind === 'loaican' && prefill.unitType) inp.value = prefill.unitType;
           if (inp.bind === 'dientich' && netArea > 0) inp.value = netArea;
           if (inp.bind === 'dientich_timtuong' && grossArea > 0) inp.value = grossArea;
@@ -725,17 +933,25 @@
 
     if (editedField) {
       const normLabel = editedField.label.toLowerCase().replace(/\s+/g, ' ').trim();
+      const isDateChainField =
+        editedField.bind === 'ngaytt_first' || editedField.bind === 'ngaycoc';
+
       visibleSheets.forEach((sName) => {
         const list = inputsBySheet[sName] || [];
         list.forEach((inp) => {
           if (inp === editedField) return;
+          const sameDateChain =
+            isDateChainField && (inp.bind === 'ngaytt_first' || inp.bind === 'ngaycoc');
           const sameBind = editedField.bind && inp.bind === editedField.bind;
           const sameLabel =
             normLabel &&
             inp.label.toLowerCase().replace(/\s+/g, ' ').trim() === normLabel &&
             inp.type === editedField.type;
-          if (sameBind || sameLabel) {
+          if (sameDateChain || sameBind || sameLabel) {
             inp.value = editedField.value;
+            if (isDateChainField && typeof editedField.isAutoToday === 'boolean') {
+              inp.isAutoToday = editedField.isAutoToday;
+            }
           }
         });
       });
@@ -820,9 +1036,6 @@
     return Math.round(val).toLocaleString('vi-VN');
   }
 
-  // ========================================================================
-  // NHẬN DIỆN HÀNG BÔI MÀU TỪ EXCEL & ĐỒNG BỘ TONE GIAO DIỆN WEB
-  // ========================================================================
   function extractCellFillHex(rawCell) {
     if (!rawCell || !rawCell.s) return '';
     const st = rawCell.s;
@@ -832,14 +1045,12 @@
     const fg = st.fgColor;
     if (!fg) return '';
 
-    // Bỏ qua theme 0 (màu trắng lt1 mặc định trong Excel) & indexed 64 (tự động)
     if (fg.theme !== undefined && Number(fg.theme) === 0 && !fg.rgb) return '';
     if (fg.indexed !== undefined && Number(fg.indexed) === 64 && !fg.rgb) return '';
 
     if (fg.rgb) {
       const hex = String(fg.rgb).replace(/^#/, '').slice(-6).toUpperCase();
       if (/^[0-9A-F]{6}$/.test(hex)) {
-        // Bỏ qua nền trắng hoặc gần trắng (FFFFFF, F8FAFC...)
         const r = parseInt(hex.slice(0, 2), 16);
         const g = parseInt(hex.slice(2, 4), 16);
         const b = parseInt(hex.slice(4, 6), 16);
@@ -852,7 +1063,6 @@
 
   function isSingleCellHighlightOnly(hex) {
     if (!hex) return false;
-    // Các màu đánh dấu ô đơn lẻ (vàng kiểm tra công thức FFFF00 hoặc xám ô trống D8D8D8)
     return hex === 'FFFF00' || hex === 'D8D8D8' || hex === 'D9D9D9' || hex === 'BFBFBF';
   }
 
@@ -865,7 +1075,6 @@
     let labelColHex = '';
 
     for (let c = minCol; c <= maxCol; c++) {
-      // Nếu ô nằm trong vùng merge ngang, lấy style từ ô gốc bên trái của merge
       const mg = merges.find((m) => r >= m.s.r && r <= m.e.r && c >= m.s.c && c <= m.e.c);
       const srcR = mg ? mg.s.r : r;
       const srcC = mg ? mg.s.c : c;
@@ -880,12 +1089,10 @@
       }
     }
 
-    // Ưu tiên màu nền của cột nhãn bên trái (nếu không phải màu đánh dấu ô đơn lẻ)
     if (labelColHex && !isSingleCellHighlightOnly(labelColHex)) {
       return labelColHex;
     }
 
-    // Hoặc nếu có >= 2 cột trong hàng cùng bôi một màu (kể cả khi cột đầu merge)
     let bestHex = '';
     let bestCount = 0;
     for (const [hex, cnt] of colorCounts.entries()) {
@@ -908,7 +1115,6 @@
       return 'ptg-row-subtitle';
     }
 
-    // Không bôi màu trong Excel -> giữ nền trắng sạch trên web
     if (!rowFillHex) {
       return '';
     }
@@ -918,12 +1124,10 @@
     const b = parseInt(rowFillHex.slice(4, 6), 16);
     const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
 
-    // 1. Hàng tô nền đậm trong Excel (vd: #036F7B ở Aria / Prima Bay)
     if (luminance < 145) {
       return 'ptg-row-section';
     }
 
-    // 2. Hàng tiêu đề nhóm / tiêu đề bảng tô màu trung bình-sáng (vd: #66CCFF ở Radisson hoặc hàng header Đợt | Tỷ lệ...)
     const isPaymentTableHeader =
       (joined.includes('đợt') || joined.includes('các đợt thanh toán')) &&
       (joined.includes('tỷ lệ') || joined.includes('ngày tt') || joined.includes('ngày thanh toán'));
@@ -931,13 +1135,107 @@
       return 'ptg-row-tablehead';
     }
 
-    // 3. Hàng TỔNG cuối bảng đợt thanh toán có bôi màu (vd: #DEEAF6 ở hàng TỔNG Aria / Prima Bay)
     if (rIdx >= 20 && /^tổng(\s+cộng)?(\b|$)/i.test(joined)) {
       return 'ptg-row-total';
     }
 
-    // 4. Các hàng tổng hợp / chỉ tiêu quan trọng được bôi màu nền sáng trong Excel (vd: #DEEAF6, #CCFFFF)
     return 'ptg-row-highlight';
+  }
+
+  function computeSmartColumnPercentages(rows, merges, colCount) {
+    if (colCount <= 1) return [100];
+    if (colCount === 2) return [38, 62];
+    if (colCount === 3) return [44, 24, 32];
+    if (colCount === 4) return [34, 18, 22, 26];
+
+    const coveredMap = new Set();
+    merges.forEach((m) => {
+      if (m.colSpan > 1) {
+        for (let rr = m.r1; rr <= m.r2; rr++) {
+          for (let cc = m.c1; cc <= m.c2; cc++) {
+            coveredMap.add(`${rr}_${cc}`);
+          }
+        }
+      }
+    });
+
+    const colStats = Array.from({ length: colCount }, () => ({
+      maxNumChars: 0,
+      hasCurrencyNum: false,
+      hasDateNum: false,
+      maxTextLen: 0,
+      maxHeaderWord: 0
+    }));
+
+    rows.forEach((rowObj, rIdx) => {
+      const isHeader = rIdx <= 1 || rowObj.rowClass === 'ptg-row-tablehead';
+      rowObj.cells.forEach((cell, cIdx) => {
+        if (coveredMap.has(`${rIdx}_${cIdx}`)) return;
+        const txt = String(cell.val || '').trim();
+        if (!txt) return;
+
+        const st = colStats[cIdx];
+        if (cell.isNum) {
+          if (txt.length > st.maxNumChars) st.maxNumChars = txt.length;
+          if (/^\d{2}\/\d{2}\/\d{4}$/.test(txt)) {
+            st.hasDateNum = true;
+          } else if (txt.length >= 7 && !txt.includes('%')) {
+            st.hasCurrencyNum = true;
+          }
+        } else {
+          if (!isHeader && txt.length > st.maxTextLen) {
+            st.maxTextLen = txt.length;
+          }
+          if (isHeader) {
+            txt.split(/\s+/).forEach((w) => {
+              if (w.length > st.maxHeaderWord) st.maxHeaderWord = w.length;
+            });
+          }
+        }
+      });
+    });
+
+    const baseWidth = colCount >= 8 ? 1060 : 980;
+    const minPx = colStats.map((st, cIdx) => {
+      if (st.hasCurrencyNum) {
+        // Đảm bảo đủ chỗ cho cả số 13–15 ký tự (tới hàng trăm tỷ) + padding
+        return Math.max(114, Math.ceil(st.maxNumChars * 8.1 + 20));
+      }
+      if (st.hasDateNum) {
+        return 92;
+      }
+      if (cIdx === 0) {
+        return Math.min(165, Math.max(106, Math.ceil(st.maxTextLen * 7.2 + 20)));
+      }
+      if (cIdx === colCount - 1 && st.maxTextLen > 24) {
+        return 210;
+      }
+      return Math.max(74, Math.ceil(st.maxHeaderWord * 7.4 + 18));
+    });
+
+    const totalMinPx = minPx.reduce((a, b) => a + b, 0);
+    let finalPx;
+
+    if (totalMinPx >= baseWidth) {
+      finalPx = minPx.map((w) => (w / totalMinPx) * baseWidth);
+    } else {
+      const extra = baseWidth - totalMinPx;
+      const weights = colStats.map((st, cIdx) => {
+        if (st.hasCurrencyNum) return 0.35;
+        if (st.hasDateNum) return 0.1;
+        if (cIdx === colCount - 1 && st.maxTextLen > 24) return 2.4;
+        if (cIdx === 0) return 1.1;
+        return 0.25;
+      });
+      const totalWeight = weights.reduce((a, b) => a + b, 0) || 1;
+      finalPx = minPx.map((w, idx) => w + (extra * weights[idx]) / totalWeight);
+    }
+
+    const sumFinal = finalPx.reduce((a, b) => a + b, 0);
+    const colPcts = finalPx.map((w) => Number(((w / sumFinal) * 100).toFixed(2)));
+    const pctDiff = Number((100 - colPcts.reduce((a, b) => a + b, 0)).toFixed(2));
+    colPcts[colCount - 1] = Number((colPcts[colCount - 1] + pctDiff).toFixed(2));
+    return colPcts;
   }
 
   function buildSheetViewModel(sheetName) {
@@ -946,7 +1244,6 @@
     const sheetId = hf.getSheetId(sheetName);
     const range = window.XLSX.utils.decode_range(ws['!ref']);
 
-    // 1. Xác định cột bắt đầu (loại bỏ cột trống A và cột dấu * B bên trái)
     let minCol = 0;
     const rawMaxC = Math.min(range.e.c, 15);
     const rawMaxR = Math.min(range.e.r, 85);
@@ -965,7 +1262,6 @@
       minCol++;
     }
 
-    // 2. Xác định cột kết thúc (loại bỏ bảng tham chiếu phụ "* Tự điền" và cột số ngày phụ bên phải)
     let maxCol = rawMaxC;
     for (let r = 0; r <= Math.min(rawMaxR, 25); r++) {
       for (let c = minCol + 1; c <= maxCol; c++) {
@@ -977,7 +1273,6 @@
       }
     }
 
-    // Cắt cột số ngày phụ trợ nằm sau cột "Tiến độ thanh toán"
     for (let r = 0; r <= Math.min(rawMaxR, 45); r++) {
       for (let c = minCol; c <= maxCol; c++) {
         const v = normalizeDisplayText(hf.getCellValue({ sheet: sheetId, row: r, col: c })).toLowerCase();
@@ -1004,7 +1299,6 @@
       maxCol--;
     }
 
-    // 3. Xác định dòng cuối cùng có dữ liệu
     let maxRow = rawMaxR;
     while (maxRow > 1) {
       let hasAny = false;
@@ -1019,7 +1313,6 @@
       maxRow--;
     }
 
-    // Nhận diện cột Ngày TT để format chuẩn DD/MM/YYYY
     const dateCols = new Set();
     for (let r = 0; r <= Math.min(maxRow, 45); r++) {
       for (let c = minCol; c <= maxCol; c++) {
@@ -1030,7 +1323,6 @@
       }
     }
 
-    // 4. Quy đổi tọa độ Merge theo (minCol..maxCol)
     const rawMerges = ws['!merges'] || [];
     const merges = rawMerges
       .filter((m) => m.s.r <= maxRow && m.e.c >= minCol && m.s.c <= maxCol)
@@ -1060,7 +1352,7 @@
       }
       const lowRowLabel = rowLabelJoined.toLowerCase();
       const isAreaRow =
-        (/diện\s*tích|\(m2\)|\(m²\)/.test(lowRowLabel) && !/đơn\s*giá/.test(lowRowLabel));
+        /diện\s*tích|\(m2\)|\(m²\)/.test(lowRowLabel) && !/đơn\s*giá/.test(lowRowLabel);
 
       const rowFillHex = detectRowExcelFill(ws, r, minCol, maxCol, rawMerges);
       const rowCells = [];
@@ -1100,29 +1392,8 @@
       });
     }
 
-    // 5. Chuẩn hóa tỷ lệ & độ rộng cột đồng đều 100% giữa tất cả các tab
-    let colPcts;
-    if (colCount === 5) {
-      // Lưới 5 cột chuẩn: Chỉ tiêu/Đợt | Tỷ lệ | Số tiền | Ngày TT/Ô nhập phụ | Giá trị/Tiến độ TT
-      colPcts = [28, 12, 15, 16, 29];
-    } else if (colCount > 1) {
-      const firstPct = 28;
-      const lastPct = 28;
-      const midCount = colCount - 2;
-      const midPct = midCount > 0 ? Number(((100 - firstPct - lastPct) / midCount).toFixed(2)) : 0;
-      colPcts = Array.from({ length: colCount }, (_, c) => {
-        if (c === 0) return firstPct;
-        if (c === colCount - 1) return lastPct;
-        return midPct;
-      });
-      const sumPcts = colPcts.reduce((a, b) => a + b, 0);
-      colPcts[colCount - 1] = Number((colPcts[colCount - 1] + (100 - sumPcts)).toFixed(2));
-    } else {
-      colPcts = [100];
-    }
-
-    // Quy đổi sang px chuẩn 980px để xuất ảnh PNG đồng nhất kích thước ngang giữa mọi tab
-    const baseTableW = 980;
+    const colPcts = computeSmartColumnPercentages(rows, merges, colCount);
+    const baseTableW = colCount >= 8 ? 1060 : 980;
     const colWidths = colPcts.map((pct) => Math.round((pct / 100) * baseTableW));
     const sumW = colWidths.reduce((a, b) => a + b, 0);
     if (colWidths.length > 0) {
@@ -1141,7 +1412,7 @@
     el.id = 'avhPtgOverlay';
     el.className = 'avh-ps-overlay';
     el.innerHTML = `
-      <div class="avh-ps-modal avh-ps-full-modal">
+      <div class="avh-ps-modal avh-ps-full-modal" role="dialog" aria-modal="true" aria-labelledby="avhPtgTitle">
         <div class="avh-ps-head">
           <div class="avh-ps-head-left">
             <span class="avh-ps-badge">PHIẾU TÍNH GIÁ</span>
@@ -1149,7 +1420,7 @@
             <span class="avh-ps-status-tag" id="avhPtgStatusTag">Tự động nhảy số realtime</span>
           </div>
           <div class="avh-ps-head-actions">
-            <button type="button" class="btn-glass" id="avhPtgDownloadImgBtn">
+            <button type="button" class="btn-glass avh-ps-btn-primary" id="avhPtgDownloadImgBtn">
               <i data-lucide="image" style="width:14px;height:14px;"></i>
               <span>Tải ảnh</span>
             </button>
@@ -1179,6 +1450,12 @@
     document.getElementById('avhPtgPrintBtn').addEventListener('click', () => window.print());
     document.getElementById('avhPtgDownloadImgBtn').addEventListener('click', downloadSheetAsHighResImage);
 
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && el.classList.contains('open')) {
+        closeModal();
+      }
+    });
+
     if (window.lucide) window.lucide.createIcons();
   }
 
@@ -1191,7 +1468,7 @@
       .map(
         (name, idx) => `
       <button type="button" class="avh-ps-tab-btn ${idx === activeTabIdx ? 'active' : ''}" data-tidx="${idx}">
-        <span>${name}</span>
+        <span>${escapeHtmlText(name)}</span>
       </button>
     `
       )
@@ -1257,12 +1534,17 @@
           const f = editEntry.field;
           if (f.type === 'dropdown') {
             const curStr = String(f.value || '').trim();
+            const cleanLbl = String(f.label || '').replace(/[:*]+$/g, '').trim().toLowerCase();
+            const placeholderOpt = cleanLbl ? `— Chọn ${cleanLbl} —` : '— Chọn phương án —';
+            const allOpts =
+              curStr && !f.options.includes(curStr) ? [curStr, ...f.options] : f.options;
+
             const optsHtml = [
-              `<option value="">— Chọn ưu đãi —</option>`,
-              ...f.options.map((opt) => {
-                const escaped = opt.replace(/"/g, '&quot;');
+              `<option value="">${escapeHtmlText(placeholderOpt)}</option>`,
+              ...allOpts.map((opt) => {
+                const escaped = escapeHtmlAttr(opt);
                 const selected = opt === curStr ? ' selected' : '';
-                return `<option value="${escaped}"${selected}>${opt}</option>`;
+                return `<option value="${escaped}"${selected}>${escapeHtmlText(opt)}</option>`;
               })
             ].join('');
             html += `
@@ -1275,15 +1557,31 @@
               </td>
             `;
           } else if (f.type === 'date') {
+            const isAutoToday = Boolean(f.isAutoToday);
+            const isFirstPaymentDate = f.bind === 'ngaytt_first' || f.bind === 'ngaycoc';
+            const modeBtnHtml = isFirstPaymentDate
+              ? `<button
+                  type="button"
+                  data-date-auto-idx="${editEntry.idx}"
+                  class="avh-ps-date-mode-btn ${isAutoToday ? 'is-auto' : ''}"
+                  title="${
+                    isAutoToday
+                      ? 'Đang tự động lấy ngày hiện tại (chọn lịch để chỉnh thủ công)'
+                      : 'Bấm để tự động lấy lại ngày hiện tại'
+                  }"
+                >${isAutoToday ? 'Hôm nay' : '↺ Hôm nay'}</button>`
+              : '';
+
             html += `
               <td${spanAttrs} class="avh-ps-editable-cell">
-                <div class="avh-ps-cell-editor-wrap">
+                <div class="avh-ps-cell-editor-wrap ${isFirstPaymentDate ? 'avh-ps-date-editor-wrap' : ''}">
                   <input
                     data-edit-idx="${editEntry.idx}"
                     type="date"
                     class="avh-ps-cell-input"
-                    value="${String(f.value || '').replace(/"/g, '&quot;')}"
+                    value="${escapeHtmlAttr(f.value || '')}"
                   />
+                  ${modeBtnHtml}
                 </div>
               </td>
             `;
@@ -1318,7 +1616,7 @@
                     type="text"${inputModeAttr}
                     placeholder="${f.type === 'currency' ? '0' : f.type === 'area' ? '0,00' : ''}"
                     class="avh-ps-cell-input ${isNumCls}"
-                    value="${String(displayVal).replace(/"/g, '&quot;')}"
+                    value="${escapeHtmlAttr(displayVal)}"
                   />
                   ${f.type === 'percent' ? '<span class="avh-ps-cell-pct">%</span>' : ''}
                 </div>
@@ -1327,9 +1625,16 @@
           }
         } else {
           const clsList = [];
-          if (cell.isNum) clsList.push('is-num-cell');
-          else if (rIdx <= 1 || rowObj.rowClass === 'ptg-row-tablehead') clsList.push('align-center');
-          else clsList.push('align-left');
+          if (cell.isNum) {
+            clsList.push('is-num-cell');
+            const numLen = String(cell.val || '').trim().length;
+            if (numLen >= 15) clsList.push('is-xlong-num');
+            else if (numLen >= 13) clsList.push('is-long-num');
+          } else if (rIdx <= 1 || rowObj.rowClass === 'ptg-row-tablehead') {
+            clsList.push('align-center');
+          } else {
+            clsList.push('align-left');
+          }
           if (cell.bold) clsList.push('is-bold');
           if (cell.isMuted) clsList.push('is-muted-cell');
 
@@ -1349,8 +1654,36 @@
         if (!field) return;
 
         field.value = e.target.value;
+        if (field.type === 'date') {
+          field.isAutoToday = e.target.value === getTodayIsoDate();
+        }
         applyInputsToHyperFormula(null, field);
         renderActiveSheet();
+      });
+    });
+
+    preview.querySelectorAll('button[data-date-auto-idx]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const idx = parseInt(btn.dataset.dateAutoIdx, 10);
+        const field = activeInputs[idx];
+        if (!field) return;
+
+        if (!field.isAutoToday) {
+          field.value = getTodayIsoDate();
+          field.isAutoToday = true;
+          applyInputsToHyperFormula(null, field);
+          renderActiveSheet();
+        } else {
+          const dateInp = preview.querySelector(`input[type="date"][data-edit-idx="${idx}"]`);
+          if (dateInp) {
+            dateInp.focus();
+            try {
+              if (typeof dateInp.showPicker === 'function') dateInp.showPicker();
+            } catch (_) {}
+          }
+        }
       });
     });
 
@@ -1361,10 +1694,12 @@
         if (!field) return;
 
         const rawTyped = String(e.target.value || '');
+        const prevSel = typeof e.target.selectionStart === 'number' ? e.target.selectionStart : rawTyped.length;
+        const digitsBeforeCursor = rawTyped.slice(0, prevSel).replace(/[^\d]/g, '').length;
+
         if (field.type === 'currency') {
           const num = parseCurrencyString(rawTyped);
           field.value = num;
-          e.target.value = num ? num.toLocaleString('vi-VN') : '';
         } else if (field.type === 'area') {
           field.value = parseAreaString(rawTyped);
         } else if (field.type === 'percent') {
@@ -1383,7 +1718,18 @@
           }
           nextInp.focus();
           try {
-            nextInp.setSelectionRange(nextInp.value.length, nextInp.value.length);
+            if (field.type === 'currency') {
+              let pos = 0;
+              let digitsSeen = 0;
+              while (pos < nextInp.value.length && digitsSeen < digitsBeforeCursor) {
+                if (/\d/.test(nextInp.value[pos])) digitsSeen++;
+                pos++;
+              }
+              nextInp.setSelectionRange(pos, pos);
+            } else {
+              const targetPos = Math.min(prevSel, nextInp.value.length);
+              nextInp.setSelectionRange(targetPos, targetPos);
+            }
           } catch (_) {}
         }
       });
@@ -1608,201 +1954,234 @@
   async function downloadSheetAsHighResImage() {
     const activeName = currentState.visibleSheets[currentState.activeTabIdx];
     if (!activeName) return;
-    const vm = buildSheetViewModel(activeName);
 
-    const mergeMasterMap = new Map();
-    const skipCells = new Set();
-    const rowsInVerticalMerge = new Set();
+    const dlBtn = document.getElementById('avhPtgDownloadImgBtn');
+    const dlLabel = dlBtn ? dlBtn.querySelector('span') : null;
+    if (dlBtn) dlBtn.disabled = true;
+    if (dlLabel) dlLabel.textContent = 'Đang xuất...';
 
-    vm.merges.forEach((m) => {
-      mergeMasterMap.set(`${m.r1}_${m.c1}`, m);
-      for (let rr = m.r1; rr <= m.r2; rr++) {
-        if (m.rowSpan > 1) rowsInVerticalMerge.add(rr);
-        for (let cc = m.c1; cc <= m.c2; cc++) {
-          if (rr !== m.r1 || cc !== m.c1) skipCells.add(`${rr}_${cc}`);
+    try {
+      const vm = buildSheetViewModel(activeName);
+
+      const mergeMasterMap = new Map();
+      const skipCells = new Set();
+      const rowsInVerticalMerge = new Set();
+
+      vm.merges.forEach((m) => {
+        mergeMasterMap.set(`${m.r1}_${m.c1}`, m);
+        for (let rr = m.r1; rr <= m.r2; rr++) {
+          if (m.rowSpan > 1) rowsInVerticalMerge.add(rr);
+          for (let cc = m.c1; cc <= m.c2; cc++) {
+            if (rr !== m.r1 || cc !== m.c1) skipCells.add(`${rr}_${cc}`);
+          }
         }
-      }
-    });
+      });
 
-    const keptRowIndices = [];
-    vm.rows.forEach((rowObj, rIdx) => {
-      const hasContent =
-        rowsInVerticalMerge.has(rIdx) ||
-        rowObj.cells.some(
-          (cell, cIdx) =>
-            !skipCells.has(`${rIdx}_${cIdx}`) && String(cell.val || '').trim() !== ''
-        );
-      if (hasContent) keptRowIndices.push(rIdx);
-    });
-    if (!keptRowIndices.length) return;
+      const keptRowIndices = [];
+      vm.rows.forEach((rowObj, rIdx) => {
+        const hasContent =
+          rowsInVerticalMerge.has(rIdx) ||
+          rowObj.cells.some(
+            (cell, cIdx) =>
+              !skipCells.has(`${rIdx}_${cIdx}`) && String(cell.val || '').trim() !== ''
+          );
+        if (hasContent) keptRowIndices.push(rIdx);
+      });
+      if (!keptRowIndices.length) return;
 
-    const logoPack = await loadAvhLogoForCanvas();
+      const logoPack = await loadAvhLogoForCanvas();
 
-    const colCount = vm.colCount;
-    const colWidths = vm.colWidths;
+      const colCount = vm.colCount;
+      const colWidths = vm.colWidths;
 
-    const measureCanvas = document.createElement('canvas');
-    const mCtx = measureCanvas.getContext('2d');
-    const rowHeights = new Map();
+      const measureCanvas = document.createElement('canvas');
+      const mCtx = measureCanvas.getContext('2d');
+      const rowHeights = new Map();
 
-    keptRowIndices.forEach((rIdx) => {
-      const rowObj = vm.rows[rIdx];
-      let maxH = rIdx === 0 ? 34 : 27;
-      for (let cIdx = 0; cIdx < colCount; cIdx++) {
-        if (skipCells.has(`${rIdx}_${cIdx}`)) continue;
-        const m = mergeMasterMap.get(`${rIdx}_${cIdx}`);
-        if (m && m.rowSpan > 1) continue;
+      keptRowIndices.forEach((rIdx) => {
+        const rowObj = vm.rows[rIdx];
+        let maxH = rIdx === 0 ? 34 : 27;
+        for (let cIdx = 0; cIdx < colCount; cIdx++) {
+          if (skipCells.has(`${rIdx}_${cIdx}`)) continue;
+          const m = mergeMasterMap.get(`${rIdx}_${cIdx}`);
+          if (m && m.rowSpan > 1) continue;
 
-        const spanW = colWidths
-          .slice(cIdx, cIdx + (m ? m.colSpan : 1))
-          .reduce((a, b) => a + b, 0);
-        const cell = rowObj.cells[cIdx];
-        if (cell.isNum) continue;
+          const spanW = colWidths
+            .slice(cIdx, cIdx + (m ? m.colSpan : 1))
+            .reduce((a, b) => a + b, 0);
+          const cell = rowObj.cells[cIdx];
+          if (cell.isNum) continue;
 
-        const pal = getRowPalette(rowObj.rowClass, false, cell.isMuted);
-        const isBold = cell.bold || pal.bold;
-        mCtx.font = `${isBold ? '700' : '400'} ${pal.fontSize}px Manrope, Arial, sans-serif`;
-        const measureTxt =
-          rowObj.rowClass === 'ptg-row-section' ? String(cell.val || '').toUpperCase() : cell.val;
-        const lines = wrapCanvasText(mCtx, measureTxt, Math.max(36, spanW - 18));
-        const neededH = Math.max(27, lines.length * 16.5 + 12);
-        if (neededH > maxH) maxH = neededH;
-      }
-      rowHeights.set(rIdx, maxH);
-    });
-
-    const pad = 14;
-    const tableW = colWidths.reduce((a, b) => a + b, 0);
-    const totalW = tableW + pad * 2;
-
-    let headerLogoW = 0;
-    let headerLogoH = 0;
-    let tableStartY = pad;
-
-    if (logoPack) {
-      headerLogoH = 42;
-      headerLogoW = Math.min(headerLogoH * logoPack.aspectRatio, tableW * 0.44);
-      headerLogoH = headerLogoW / logoPack.aspectRatio;
-      tableStartY = pad + 2 + headerLogoH + 12;
-    }
-
-    const rowY = new Map();
-    let curY = tableStartY;
-    keptRowIndices.forEach((rIdx) => {
-      rowY.set(rIdx, curY);
-      curY += rowHeights.get(rIdx);
-    });
-
-    const tableEndY = curY;
-    const totalH = tableEndY + pad;
-    const dpr = 3;
-
-    const canvas = document.createElement('canvas');
-    canvas.width = totalW * dpr;
-    canvas.height = totalH * dpr;
-    const ctx = canvas.getContext('2d');
-    ctx.scale(dpr, dpr);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, totalW, totalH);
-
-    if (logoPack && headerLogoW > 0 && headerLogoH > 0) {
-      const headerLogoX = (totalW - headerLogoW) / 2;
-      const headerLogoY = pad + 2;
-      ctx.drawImage(logoPack.img, headerLogoX, headerLogoY, headerLogoW, headerLogoH);
-    }
-
-    const colX = [pad];
-    for (let c = 1; c < colCount; c++) colX[c] = colX[c - 1] + colWidths[c - 1];
-
-    keptRowIndices.forEach((rIdx) => {
-      const rowObj = vm.rows[rIdx];
-      for (let cIdx = 0; cIdx < colCount; cIdx++) {
-        if (skipCells.has(`${rIdx}_${cIdx}`)) continue;
-        const m = mergeMasterMap.get(`${rIdx}_${cIdx}`);
-        const cSpan = m ? m.colSpan : 1;
-        const rSpan = m ? m.rowSpan : 1;
-
-        const x = colX[cIdx];
-        const y = rowY.get(rIdx);
-        const w = colWidths.slice(cIdx, cIdx + cSpan).reduce((a, b) => a + b, 0);
-
-        let h = 0;
-        for (let rr = rIdx; rr < rIdx + rSpan; rr++) {
-          if (rowHeights.has(rr)) h += rowHeights.get(rr);
+          const pal = getRowPalette(rowObj.rowClass, false, cell.isMuted);
+          const isBold = cell.bold || pal.bold;
+          mCtx.font = `${isBold ? '700' : '400'} ${pal.fontSize}px Manrope, Arial, sans-serif`;
+          const measureTxt =
+            rowObj.rowClass === 'ptg-row-section' ? String(cell.val || '').toUpperCase() : cell.val;
+          const lines = wrapCanvasText(mCtx, measureTxt, Math.max(36, spanW - 18));
+          const neededH = Math.max(27, lines.length * 16.5 + 12);
+          if (neededH > maxH) maxH = neededH;
         }
-        if (!h) h = rowHeights.get(rIdx);
+        rowHeights.set(rIdx, maxH);
+      });
 
-        const cell = rowObj.cells[cIdx];
-        const pal = getRowPalette(rowObj.rowClass, cell.isNum, cell.isMuted);
-        const isBold = cell.bold || pal.bold;
+      const pad = 14;
+      const tableW = colWidths.reduce((a, b) => a + b, 0);
+      const totalW = tableW + pad * 2;
 
-        ctx.fillStyle = pal.bg;
-        ctx.fillRect(x, y, w, h);
+      let headerLogoW = 0;
+      let headerLogoH = 0;
+      let tableStartY = pad;
 
-        ctx.strokeStyle = pal.border;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x, y, w, h);
+      if (logoPack) {
+        headerLogoH = 42;
+        headerLogoW = Math.min(headerLogoH * logoPack.aspectRatio, tableW * 0.44);
+        headerLogoH = headerLogoW / logoPack.aspectRatio;
+        tableStartY = pad + 2 + headerLogoH + 12;
+      }
+
+      const rowY = new Map();
+      let curY = tableStartY;
+      keptRowIndices.forEach((rIdx) => {
+        rowY.set(rIdx, curY);
+        curY += rowHeights.get(rIdx);
+      });
+
+      const tableEndY = curY;
+      const totalH = tableEndY + pad;
+      const dpr = 3;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = totalW * dpr;
+      canvas.height = totalH * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, totalW, totalH);
+
+      if (logoPack && headerLogoW > 0 && headerLogoH > 0) {
+        const headerLogoX = (totalW - headerLogoW) / 2;
+        const headerLogoY = pad + 2;
+        ctx.drawImage(logoPack.img, headerLogoX, headerLogoY, headerLogoW, headerLogoH);
+      }
+
+      const colX = [pad];
+      for (let c = 1; c < colCount; c++) colX[c] = colX[c - 1] + colWidths[c - 1];
+
+      keptRowIndices.forEach((rIdx) => {
+        const rowObj = vm.rows[rIdx];
+        for (let cIdx = 0; cIdx < colCount; cIdx++) {
+          if (skipCells.has(`${rIdx}_${cIdx}`)) continue;
+          const m = mergeMasterMap.get(`${rIdx}_${cIdx}`);
+          const cSpan = m ? m.colSpan : 1;
+          const rSpan = m ? m.rowSpan : 1;
+
+          const x = colX[cIdx];
+          const y = rowY.get(rIdx);
+          const w = colWidths.slice(cIdx, cIdx + cSpan).reduce((a, b) => a + b, 0);
+
+          let h = 0;
+          for (let rr = rIdx; rr < rIdx + rSpan; rr++) {
+            if (rowHeights.has(rr)) h += rowHeights.get(rr);
+          }
+          if (!h) h = rowHeights.get(rIdx);
+
+          const cell = rowObj.cells[cIdx];
+          const pal = getRowPalette(rowObj.rowClass, cell.isNum, cell.isMuted);
+          const isBold = cell.bold || pal.bold;
+
+          ctx.fillStyle = pal.bg;
+          ctx.fillRect(x, y, w, h);
+
+          ctx.strokeStyle = pal.border;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x, y, w, h);
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(x + 1, y + 1, Math.max(0, w - 2), Math.max(0, h - 2));
+          ctx.clip();
+
+          ctx.fillStyle = pal.fg;
+          ctx.font = `${isBold ? '700' : '400'} ${pal.fontSize}px Manrope, Arial, sans-serif`;
+          ctx.textBaseline = 'middle';
+
+          const rawTxt = normalizeDisplayText(cell.val);
+          const txt = rowObj.rowClass === 'ptg-row-section' ? rawTxt.toUpperCase() : rawTxt;
+          if (cell.isNum) {
+            ctx.textAlign = 'right';
+            ctx.fillText(txt, x + w - 8, y + h / 2, Math.max(24, w - 14));
+          } else {
+            const lines = wrapCanvasText(ctx, txt, Math.max(36, w - 18));
+            const lineStep = 16.5;
+            const startTextY = y + h / 2 - ((lines.length - 1) * lineStep) / 2;
+            lines.forEach((ln, li) => {
+              if (rIdx <= 1 || rowObj.rowClass === 'ptg-row-tablehead') {
+                ctx.textAlign = 'center';
+                ctx.fillText(ln, x + w / 2, startTextY + li * lineStep);
+              } else {
+                ctx.textAlign = 'left';
+                ctx.fillText(ln, x + 9, startTextY + li * lineStep);
+              }
+            });
+          }
+
+          ctx.restore();
+        }
+      });
+
+      if (logoPack) {
+        const wmCount = 3;
+        const slotW = tableW / wmCount;
+        let wmW = Math.min(slotW * 0.64, 175);
+        let wmH = wmW / logoPack.aspectRatio;
+        if (wmH > 54) {
+          wmH = 54;
+          wmW = wmH * logoPack.aspectRatio;
+        }
+
+        const tableSpanH = tableEndY - tableStartY;
+        const wmRowsY =
+          tableSpanH > 520
+            ? [tableStartY + tableSpanH * 0.32 - wmH / 2, tableStartY + tableSpanH * 0.68 - wmH / 2]
+            : [tableStartY + tableSpanH * 0.5 - wmH / 2];
 
         ctx.save();
-        ctx.beginPath();
-        ctx.rect(x + 1, y + 1, Math.max(0, w - 2), Math.max(0, h - 2));
-        ctx.clip();
-
-        ctx.fillStyle = pal.fg;
-        ctx.font = `${isBold ? '700' : '400'} ${pal.fontSize}px Manrope, Arial, sans-serif`;
-        ctx.textBaseline = 'middle';
-
-        const rawTxt = normalizeDisplayText(cell.val);
-        const txt = rowObj.rowClass === 'ptg-row-section' ? rawTxt.toUpperCase() : rawTxt;
-        if (cell.isNum) {
-          ctx.textAlign = 'right';
-          ctx.fillText(txt, x + w - 8, y + h / 2);
-        } else {
-          const lines = wrapCanvasText(ctx, txt, Math.max(36, w - 18));
-          const lineStep = 16.5;
-          const startTextY = y + h / 2 - ((lines.length - 1) * lineStep) / 2;
-          lines.forEach((ln, li) => {
-            if (rIdx <= 1 || rowObj.rowClass === 'ptg-row-tablehead') {
-              ctx.textAlign = 'center';
-              ctx.fillText(ln, x + w / 2, startTextY + li * lineStep);
-            } else {
-              ctx.textAlign = 'left';
-              ctx.fillText(ln, x + 9, startTextY + li * lineStep);
-            }
-          });
+        ctx.globalAlpha = 0.065;
+        for (const wmY of wmRowsY) {
+          for (let i = 0; i < wmCount; i++) {
+            const wmX = pad + i * slotW + (slotW - wmW) / 2;
+            ctx.drawImage(logoPack.img, wmX, wmY, wmW, wmH);
+          }
         }
-
         ctx.restore();
       }
-    });
 
-    if (logoPack) {
-      const wmCount = 3;
-      const slotW = tableW / wmCount;
-      let wmW = Math.min(slotW * 0.64, 175);
-      let wmH = wmW / logoPack.aspectRatio;
-      if (wmH > 54) {
-        wmH = 54;
-        wmW = wmH * logoPack.aspectRatio;
+      const activeInputs = currentState.inputsBySheet[activeName] || [];
+      const unitInput = activeInputs.find((inp) => inp.bind === 'macan');
+      const unitPart = unitInput && String(unitInput.value || '').trim() ? `_${unitInput.value.trim()}` : '';
+      const rawFileName = `PTG_${currentState.slug}${unitPart}_${activeName}.png`;
+      const safeFileName = rawFileName
+        .replace(/[\\/:*?"<>|]+/g, '-')
+        .replace(/\s+/g, '_');
+
+      const link = document.createElement('a');
+      link.download = safeFileName;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+
+      if (dlLabel) {
+        dlLabel.textContent = 'Đã tải ảnh';
+        setTimeout(() => {
+          if (dlLabel) dlLabel.textContent = 'Tải ảnh';
+        }, 1600);
       }
-
-      const midY = (tableStartY + tableEndY) / 2;
-      const wmY = midY - wmH / 2;
-
-      ctx.save();
-      ctx.globalAlpha = 0.065;
-      for (let i = 0; i < wmCount; i++) {
-        const wmX = pad + i * slotW + (slotW - wmW) / 2;
-        ctx.drawImage(logoPack.img, wmX, wmY, wmW, wmH);
+    } finally {
+      if (dlBtn) dlBtn.disabled = false;
+      if (dlLabel && dlLabel.textContent === 'Đang xuất...') {
+        dlLabel.textContent = 'Tải ảnh';
       }
-      ctx.restore();
     }
-
-    const link = document.createElement('a');
-    link.download = `PTG_${currentState.slug}_${activeName}.png`.replace(/\s+/g, '_');
-    link.href = canvas.toDataURL('image/png');
-    link.click();
   }
 
   // ========================================================================
@@ -1816,6 +2195,7 @@
     const previewEl = document.getElementById('avhPtgSheetPreview');
 
     titleEl.textContent = projName;
+    previewEl.innerHTML = `<div style="padding:40px;text-align:center;color:#0f766e;font-weight:700;font-size:13.5px;">Đang tải dữ liệu Phiếu tính giá...</div>`;
     document.getElementById('avhPtgOverlay').classList.add('open');
     document.body.style.overflow = 'hidden';
 
@@ -1850,7 +2230,9 @@
       renderActiveSheet();
       if (window.lucide) window.lucide.createIcons();
     } catch (err) {
-      previewEl.innerHTML = `<div style="padding:36px;text-align:center;color:#ef4444;font-weight:700;font-size:14px;">${err.message}</div>`;
+      previewEl.innerHTML = `<div style="padding:36px;text-align:center;color:#ef4444;font-weight:700;font-size:14px;">${escapeHtmlText(
+        err.message
+      )}</div>`;
     }
   };
 
