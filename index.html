@@ -179,7 +179,8 @@
       border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow);
       background: #090D16; aspect-ratio: 24 / 8; min-height: 150px; max-height: 460px;
     }
-    .hero-banner-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .hero-banner-box img,
+.hero-banner-box video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 
     .marquee-ticker-bar {
       margin-top: 12px; display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 999px; width: 100%;
@@ -541,7 +542,7 @@
 
   <div class="toast" id="toast">Đã sao chép!</div>
 
-  <script src="/app.min.js?v=20261205"></script>
+  <script src="/app.min.js?v=20261206"></script>
 
   <script src="pricing-sheet.js" defer></script>
 
