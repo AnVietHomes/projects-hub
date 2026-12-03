@@ -378,19 +378,95 @@
 
     .inv-tab-badge { padding: 1px 7px; font-size: 10.5px; font-weight: 800; border-radius: 999px; background: rgba(125, 135, 150, 0.18); color: inherit; }
     .tour-tab-btn.active .inv-tab-badge { background: rgba(255, 255, 255, 0.24); color: #FFFFFF; }
-    .inv-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+    /* Bố cục 2 cột trái - phải cho khu vực điều khiển Bảng hàng */
+    #inventoryGlassPanel.glass-panel { overflow: visible; }
+    .inv-panel-top {
+      display: flex; align-items: stretch; justify-content: space-between;
+      flex-wrap: wrap; gap: 14px; margin-bottom: 14px; position: relative; z-index: 20;
+    }
+    .inv-top-left {
+      display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+    }
+    .inv-top-right {
+      display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 10px;
+    }
+    .inv-search-row {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+    .inv-search-wrap { position: relative; display: inline-flex; align-items: center; }
+    .inv-search-icon {
+      position: absolute; left: 12px; color: var(--text-muted); pointer-events: none;
+    }
+    .inv-search-input {
+      height: 34px; width: 220px; max-width: 100%; padding: 0 14px 0 32px;
+      font-family: inherit; font-size: 12.5px; font-weight: 600; color: var(--text-primary);
+      background: var(--glass-bg-elevated); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--glass-border); box-shadow: var(--glass-highlight);
+      border-radius: 999px; outline: none; transition: border-color 0.18s ease;
+    }
+    .inv-search-input:focus { border-color: var(--text-primary); }
+
     .inv-stats-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-    .inv-stat-chip { display: inline-flex; align-items: center; gap: 6px; height: 33px; padding: 0 13px; border-radius: 999px; font-family: inherit; font-size: 12px; font-weight: 700; border: 1px solid var(--glass-border-subtle); background: var(--glass-bg-elevated); color: var(--text-secondary); cursor: pointer; }
+    .inv-stat-chip {
+      display: inline-flex; align-items: center; gap: 6px; height: 33px; padding: 0 13px;
+      border-radius: 999px; font-family: inherit; font-size: 12px; font-weight: 700;
+      border: 1px solid var(--glass-border-subtle); background: var(--glass-bg-elevated);
+      box-shadow: var(--glass-highlight); color: var(--text-secondary); cursor: pointer;
+      transition: transform 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+    }
+    .inv-stat-chip:hover { transform: translateY(-1px); color: var(--text-primary); }
     .inv-stat-chip.active { background: var(--pill-active-bg); color: var(--pill-active-text); border-color: var(--pill-active-bg); }
     .inv-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
     .inv-dot.avail { background: #10B981; }
     .inv-dot.lock { background: #F59E0B; }
     .inv-dot.sold { background: #EF4444; }
-    .inv-search-input { height: 34px; width: 205px; max-width: 100%; padding: 0 14px; font-family: inherit; font-size: 12.5px; font-weight: 600; color: var(--text-primary); background: var(--glass-bg-elevated); border: 1px solid var(--glass-border); border-radius: 999px; outline: none; }
-    .inv-select-pill {
-      height: 34px; padding: 0 12px; font-family: inherit; font-size: 12px; font-weight: 700;
-      color: var(--text-primary); background: var(--glass-bg-elevated); border: 1px solid var(--glass-border);
-      border-radius: 999px; outline: none; cursor: pointer; max-width: 190px;
+
+    /* Custom Liquid Glass Dropdown cho Bộ lọc & Sắp xếp Bảng hàng */
+    .inv-tabs-right { justify-content: flex-end; }
+    .inv-filters-right { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+    .inv-dropdown-wrap { position: relative; }
+    .inv-dropdown-trigger {
+      display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px;
+      font-family: inherit; font-size: 12px; font-weight: 700; color: var(--text-primary);
+      background: var(--glass-bg-elevated); backdrop-filter: blur(26px) saturate(200%);
+      -webkit-backdrop-filter: blur(26px) saturate(200%);
+      border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow), var(--glass-highlight);
+      border-radius: 999px; cursor: pointer; white-space: nowrap;
+      transition: transform 0.2s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .inv-dropdown-trigger:hover { transform: translateY(-1px); border-color: var(--text-primary); }
+    .inv-dropdown-trigger.is-active { border-color: var(--accent-teal); color: var(--accent-teal); }
+    .inv-dropdown-label { max-width: 165px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .inv-dropdown-caret { opacity: 0.72; transition: transform 0.22s ease; }
+    .inv-dropdown-wrap.open .inv-dropdown-caret { transform: rotate(180deg); }
+
+    .inv-dropdown-menu {
+      position: absolute; top: calc(100% + 8px); right: 0; min-width: 215px; max-height: 290px; overflow-y: auto;
+      padding: 8px; border-radius: 20px; background: var(--glass-bg-elevated);
+      backdrop-filter: blur(36px) saturate(215%); -webkit-backdrop-filter: blur(36px) saturate(215%);
+      border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow), var(--glass-highlight);
+      display: none; flex-direction: column; gap: 3px; z-index: 65;
+      animation: invDropIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .inv-dropdown-wrap.open .inv-dropdown-menu { display: flex; }
+    @keyframes invDropIn {
+      from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .inv-dropdown-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
+      padding: 8px 11px; font-family: inherit; font-size: 12px; font-weight: 700;
+      border-radius: 12px; border: 1px solid transparent; background: transparent;
+      color: var(--text-primary); cursor: pointer; text-align: left; white-space: nowrap;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .inv-dropdown-item:hover { background: rgba(125, 135, 150, 0.14); }
+    .inv-dropdown-item.active { background: var(--pill-active-bg); color: var(--pill-active-text); }
+
+    @media (max-width: 900px) {
+      .inv-top-right { align-items: flex-start; width: 100%; }
+      .inv-tabs-right, .inv-filters-right { justify-content: flex-start; }
+      .inv-dropdown-menu { left: 0; right: auto; }
     }
 
     .inv-table-scroll { width: 100%; max-height: 500px; overflow: auto; border-radius: var(--radius-lg); border: 1px solid var(--glass-border-subtle); background: rgba(125, 135, 150, 0.05); }
